@@ -1,8 +1,8 @@
 # Online Radio Player
 
-A **single-file, offline-capable live internet-radio player**. Open `index.html` in any modern browser — no build step, no backend, no bundler.
+A **single-file, offline-capable live internet-radio player**. Open `src/index.html` in any modern browser — no build step, no backend, no bundler.
 
-- **Stack:** Vanilla JS (ES6) + Tailwind (CDN). Everything lives in `index.html`.
+- **Stack:** Vanilla JS (ES6) + Tailwind (CDN). Everything lives in `src/index.html`.
 - **Now-playing:** ICY in-band metadata (`Icy-MetaData: 1`, `icy-metaint` byte-window, `StreamTitle='…'`) polled every **5 s**; 2-strike → "unavailable" fallback.
 - **Visualizer:** 5 bars driven by a Web Audio `AnalyserNode` (`fftSize 256`) in a `requestAnimationFrame` loop, with a CSS sine-wave fallback when `AudioContext` is unavailable.
 - **Shuffle / Next / Prev / Volume** — volume is hidden on iOS (UA sniff) and autoplay `NotAllowedError` is caught.
@@ -16,20 +16,20 @@ Just open the file:
 
 ```bash
 # from this directory
-xdg-open index.html        # or: open index.html  (macOS) / double-click
+xdg-open src/index.html        # or: open src/index.html  (macOS) / double-click
 ```
 
 Or serve it locally if you prefer:
 
 ```bash
-python3 -m http.server 8080    # then visit http://localhost:8080/index.html
+python3 -m http.server 8080    # then visit http://localhost:8080/src/index.html
 ```
 
 ## Importing a station pack (Playlists)
 
 Two paths, both in the **Playlists** modal:
 
-1. **YouTube (online).** The app uses Google Identity Services with the `youtube.readonly` scope (client ID is configured in `index.html`). It lists only **unlisted** playlists whose title starts with the prefix:
+1. **YouTube (online).** The app uses Google Identity Services with the `youtube.readonly` scope (client ID is configured in `src/index.html`). It lists only **unlisted** playlists whose title starts with the prefix:
 
    ```
    OnlineRadioPlayer)
@@ -64,6 +64,6 @@ The app **never** calls `localStorage.clear()` and only ever reads/writes `orp_*
 
 ## Hard constraints
 
-- Single self-contained `index.html` (CSS via Tailwind CDN, no JS bundles, no backend).
+- Single self-contained `src/index.html` (CSS via Tailwind CDN, no JS bundles, no backend).
 - All persistence under `orp_*` keys; `localStorage.clear()` is never called.
 - The `1.FM` fallback station always exists and cannot be removed.
