@@ -19,7 +19,7 @@
         .bar { transition: height 0.15s ease; width: 4px; border-radius: 99px; }
         #audio-player { display: none; }
         .micro-label { font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: #6b7280; }
-        .marquee-container { width: 100%; overflow: hidden; white-space: nowrap; }
+        .marquee-container { width: 100%; overflow: hidden; white-space: nowrap; text-align: center; }
         .marquee { display: inline-block; padding-left: 100%; animation: marquee 15s linear infinite; }
         @keyframes marquee { 0% { transform: translate(0, 0); } 100% { transform: translate(-100%, 0); } }
         @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
@@ -61,11 +61,10 @@
                 <span id="live-label" class="text-[10px] font-bold tracking-[0.2em] uppercase text-gray-500">Stopped</span>
                 <span id="elapsed" class="text-[10px] font-mono text-cyan-400" style="display:none">00:00</span>
             </div>
-            <!-- Track info: marquee title + artist sub-line -->
-            <div class="h-6 marquee-container flex items-center mb-1">
-                <p id="track-title" class="marquee text-base font-bold text-white tracking-tight">Online Radio Player</p>
+            <!-- Track info: single line "artist - track"; scrolls right→left only when it overflows -->
+            <div class="h-6 marquee-container mb-2">
+                <p id="track-title" class="text-base font-bold text-white tracking-tight">Online Radio Player</p>
             </div>
-            <p id="track-artist" class="text-[11px] text-gray-500 text-center truncate mb-2"></p>
         </div>
 
         <!-- Transport controls: shuffle / prev / play-stop / next / reset -->
@@ -332,29 +331,31 @@
         }
         function hideToast() { document.getElementById('toast').classList.add('hidden'); clearTimeout(toastTimer); }
 
-        // ---- Track display (ICY StreamTitle -> artist / track) ----
-        function setTrackTitle(text) {
+        // ---- Track display: single line "artist - track"; scrolls right→left only if it overflows ----
+        function setNowPlaying(text) {
+            text = (text == null) ? '' : String(text);
             const el = document.getElementById('track-title');
             el.textContent = text;
-            el.classList.toggle('marquee', (text || '').length > 22);
+            el.classList.remove('marquee');                    // measure in static (block) state
+            const container = el.parentElement;
+            const overflows = !!(container && container.clientWidth > 0 && el.scrollWidth > container.clientWidth + 1);
+            el.classList.toggle('marquee', overflows);         // scroll only when too long
         }
-        function setTrackArtist(text) { document.getElementById('track-artist').textContent = text || ''; }
 
         function applyNowPlaying(streamTitle) {
-            const station = getCurrentStation();
-            const parts = streamTitle.split(' - ');
+            const parts = String(streamTitle || '').split(' - ');
             let track, artist;
             if (parts.length >= 2) { artist = parts[0].trim(); track = parts.slice(1).join(' - ').trim(); }
-            else { track = streamTitle.trim(); artist = (station && station.genre) ? station.genre : (station ? station.name : ''); }
-            setTrackTitle(track || streamTitle);
-            setTrackArtist(artist || '');
+            else { track = (streamTitle || '').trim(); artist = ''; }
+            const line = (artist && track) ? (artist + ' - ' + track) : (track || (streamTitle || ''));
+            setNowPlaying(line);
             if ('mediaSession' in navigator && navigator.mediaSession.metadata) {
                 try { navigator.mediaSession.metadata.title = track || streamTitle; navigator.mediaSession.metadata.artist = artist || ''; } catch (e) {}
             }
-            console.log('[NowPlaying] StreamTitle:', streamTitle, '=> track:', track, '| artist:', artist);
+            console.log('[NowPlaying] StreamTitle:', streamTitle, '=> line:', line);
         }
-        function renderNowPlayingDefault(station) { setTrackTitle(station.name); setTrackArtist(station.genre ? station.genre : ''); }
-        function showNowPlayingUnavailable() { setTrackTitle('Now playing info not available'); setTrackArtist(''); console.log('[NowPlaying] now-playing info not available'); }
+        function renderNowPlayingDefault(station) { setNowPlaying(station.name); }
+        function showNowPlayingUnavailable() { setNowPlaying('Now playing info not available'); }
 
         // ---- LIVE status ----
         function updateLiveStatus(playing) {
