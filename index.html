@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <script>
+        // For local debug use: python3 -m http.server 8000 (http://localhost:8000)
+        const AppTitleStr = "Online Radio Player";
+        const AppVersionStr = "20261130";
+        console.log(AppTitleStr + " ver. " + AppVersionStr);
+        document.title = AppTitleStr;
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online Radio Player</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { background: #020617; color: #f8fafc; font-family: 'Inter', sans-serif; overflow: hidden; }
+        .glass { background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.08); }
+        .bar { transition: height 0.15s ease; width: 4px; border-radius: 99px; }
+        #audio-player { display: none; }
+        .micro-label { font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: #6b7280; }
+        .marquee-container { width: 100%; overflow: hidden; white-space: nowrap; }
+        .marquee { display: inline-block; padding-left: 100%; animation: marquee 15s linear infinite; }
+        @keyframes marquee { 0% { transform: translate(0, 0); } 100% { transform: translate(-100%, 0); } }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        .pulse-text { animation: pulse 2s infinite; color: #22d3ee; }
+        .live-dot-pulse { animation: pulse 1.5s infinite; }
+        .custom-scroll::-webkit-scrollbar { width: 4px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 10px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .station-item.active { color: #22d3ee; background: rgba(34, 211, 238, 0.1); border-left: 3px solid #22d3ee; }
+        input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; }
+        input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; height: 12px; width: 12px; border-radius: 50%; background: #94a3b8; cursor: pointer; margin-top: -4px; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 4px; background: #1e293b; border-radius: 2px; }
+        .btn-active { color: #22d3ee; filter: drop-shadow(0 0 8px rgba(34, 211, 238, 0.6)); }
+        @keyframes slidePulse { 0% { transform: translateX(-120%); } 100% { transform: translateX(320%); } }
+        .pulse-bar { animation: slidePulse 1.6s ease-in-out infinite; }
+        .field { width: 100%; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 0.5rem; padding: 0.5rem 0.625rem; color: #f8fafc; font-size: 0.75rem; outline: none; font-family: inherit; }
+        .field:focus { border-color: #22d3ee; }
+        .field::placeholder { color: #4b5563; }
+        .star-btn, .row-btn { transition: color 0.15s ease, opacity 0.15s ease; }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <!-- Hidden live-stream audio player -->
+    <audio id="audio-player" crossOrigin="anonymous" preload="none"></audio>
+
+    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 shadow-2xl border border-white/10 flex flex-col h-[700px]">
+        <!-- Visualizer -->
+        <div class="text-center">
+            <div id="visualizer" class="flex justify-center items-end space-x-1 h-8 mb-3">
+                <div class="bar bg-cyan-500" style="height:8px"></div>
+                <div class="bar bg-blue-500" style="height:8px"></div>
+                <div class="bar bg-indigo-500" style="height:8px"></div>
+                <div class="bar bg-purple-500" style="height:8px"></div>
+                <div class="bar bg-pink-500" style="height:8px"></div>
+            </div>
+            <!-- Micro-labels row: app name + LIVE status -->
+            <div class="flex items-center justify-center gap-2 mb-2">
+                <span class="micro-label">Online Radio Player</span>
+                <span id="live-dot" class="w-1.5 h-1.5 rounded-full bg-gray-600"></span>
+                <span id="live-label" class="text-[10px] font-bold tracking-[0.2em] uppercase text-gray-500">Stopped</span>
+            </div>
+            <!-- Track info: marquee title + artist sub-line -->
+            <div class="h-6 marquee-container flex items-center mb-1">
+                <p id="track-title" class="marquee text-base font-bold text-white tracking-tight">Online Radio Player</p>
+            </div>
+            <p id="track-artist" class="text-[11px] text-gray-500 text-center truncate mb-2"></p>
+        </div>
+
+        <!-- Listen-time panel (no seek bar for live) -->
+        <div class="px-2 mb-4">
+            <div class="flex justify-between items-center mb-1">
+                <span class="micro-label">Elapsed</span>
+                <span id="listen-timer" class="text-[11px] font-mono text-gray-400">00:00</span>
+            </div>
+            <div class="w-full h-1 bg-gray-800 rounded-lg overflow-hidden">
+                <div id="pulse-bar" class="h-full w-1/3 rounded-full bg-cyan-500/50"></div>
+            </div>
+        </div>
+
+        <!-- Transport controls: shuffle / prev / play-stop / next / reset -->
+        <div class="flex items-center justify-between px-2 mb-5">
+            <button onclick="shufflePlay()" id="shuffle-btn" class="text-gray-500 hover:text-white transition active:scale-90" title="Shuffle (random station)">
+                <svg width="26" height="26" fill="currentColor" viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.45 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+            </button>
+            <button onclick="playPrev()" class="text-gray-400 hover:text-white transition active:scale-90" title="Previous station">
+                <svg width="30" height="30" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18V6h2v12H6zm3.5-6L18 18V6l-8.5 6z"/></svg>
+            </button>
+            <button onclick="togglePlay()" id="play-btn" class="bg-white text-black p-4 rounded-full hover:scale-110 transition active:scale-95 shadow-lg" title="Play / Stop">
+                <svg width="32" height="32" fill="currentColor" viewBox="0 0 24 24"><path id="icon-path" d="M8 5v14l11-7z"/></svg>
+            </button>
+            <button onclick="playNext()" class="text-gray-400 hover:text-white transition active:scale-90" title="Next station">
+                <svg width="30" height="30" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+            </button>
+            <button onclick="resetToDefault()" class="text-gray-400 hover:text-white transition active:scale-90" title="Reset to default">
+                <svg width="26" height="26" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+            </button>
+        </div>
+
+        <!-- Volume row (hidden on iOS) -->
+        <div id="volume-row" class="flex items-center space-x-3 px-4 mb-5">
+            <svg class="text-gray-500" width="28" height="28" fill="currentColor" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
+            <input type="range" id="volume-slider" min="0" max="100" value="70" oninput="onVolumeInput(this.value)" class="w-full h-1 bg-gray-800 rounded-lg appearance-none cursor-pointer">
+        </div>
+
+        <!-- STATIONS / PLAYLISTS list area -->
+        <div class="flex-grow overflow-hidden flex flex-col min-h-0">
+            <div class="flex justify-between items-center mb-3 px-2">
+                <h2 class="micro-label">Stations</h2>
+                <h2 id="playlists-btn" onclick="openPlaylistsModal()" class="micro-label cursor-pointer hover:text-cyan-400 transition" title="Import stations from your YouTube account">Playlists</h2>
+            </div>
+            <div id="station-container" class="flex-grow overflow-y-auto custom-scroll space-y-2 pr-2 min-h-0"></div>
+            <!-- + ADD STATION (pinned) -->
+            <button onclick="openStationForm(null)" class="w-full mt-2 py-2.5 bg-cyan-500/15 text-cyan-400 rounded-xl text-xs font-bold hover:bg-cyan-500/25 transition flex items-center justify-center gap-2">
+                <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+                Add Station
+            </button>
+        </div>
+    </div>
+
+    <!-- Station form modal (add / edit) -->
+    <div id="station-form-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div class="glass p-6 rounded-2xl w-80 max-h-[640px] flex flex-col">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="form-title" class="text-sm font-bold text-white">Add Station</h3>
+                <button onclick="closeStationForm()" class="text-gray-400 hover:text-white" title="Close">
+                    <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                </button>
+            </div>
+            <div id="form-fields" class="flex-grow overflow-y-auto custom-scroll flex flex-col gap-3 mb-4 min-h-0">
+                <label class="flex flex-col gap-1">
+                    <span class="micro-label">Name</span>
+                    <input id="form-name" type="text" class="field" placeholder="Station name">
+                </label>
+                <label class="flex flex-col gap-1">
+                    <span class="micro-label">ID <span class="text-gray-600 normal-case tracking-normal">(kebab-case, unique)</span></span>
+                    <input id="form-id" type="text" class="field" placeholder="my-station-id">
+                </label>
+                <label class="flex flex-col gap-1">
+                    <span class="micro-label">Stream URL</span>
+                    <input id="form-stream" type="text" class="field" placeholder="https://…/stream.mp3">
+                </label>
+                <div class="flex items-center gap-3">
+                    <button id="test-stream-btn" onclick="testStream()" class="px-3 py-1.5 bg-white/10 text-gray-200 rounded-lg text-[11px] font-bold hover:bg-white/20 transition">Test Stream</button>
+                    <span id="test-stream-result" class="text-[11px] font-mono"></span>
+                </div>
+                <label class="flex flex-col gap-1">
+                    <span class="micro-label">Genre</span>
+                    <input id="form-genre" type="text" class="field" placeholder="chillout">
+                </label>
+                <label class="flex flex-col gap-1">
+                    <span class="micro-label">Image URL</span>
+                    <input id="form-image" type="text" class="field" placeholder="https://…/cover.png">
+                </label>
+                <label class="flex flex-col gap-1">
+                    <span class="micro-label">Tags <span class="text-gray-600 normal-case tracking-normal">(comma-separated)</span></span>
+                    <input id="form-tags" type="text" class="field" placeholder="chill, lofi">
+                </label>
+                <div id="reorder-row" class="flex items-center gap-3">
+                    <span class="micro-label">Order</span>
+                    <button onclick="moveStationFromForm(-1)" class="px-3 py-1 bg-white/10 text-gray-200 rounded-lg text-[11px] font-bold hover:bg-white/20 transition">↑ Up</button>
+                    <button onclick="moveStationFromForm(1)" class="px-3 py-1 bg-white/10 text-gray-200 rounded-lg text-[11px] font-bold hover:bg-white/20 transition">↓ Down</button>
+                </div>
+            </div>
+            <div class="flex gap-3">
+                <button id="form-save-btn" onclick="saveStationForm()" class="flex-1 py-2.5 bg-cyan-500/20 text-cyan-400 rounded-lg text-xs font-bold hover:bg-cyan-500/30 transition">Save</button>
+                <button onclick="closeStationForm()" class="flex-1 py-2.5 bg-white/10 text-gray-300 rounded-lg text-xs font-bold hover:bg-white/20 transition">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PLAYLISTS modal (YouTube import + paste fallback) -->
+    <div id="playlists-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div class="glass p-6 rounded-2xl w-80 max-h-[660px] flex flex-col">
+            <div class="flex justify-between items-center mb-3">
+                <div>
+                    <h3 class="text-sm font-bold text-white">Playlists</h3>
+                    <p id="last-sync" class="text-[9px] font-mono text-gray-600 mt-0.5 truncate"></p>
+                </div>
+                <button onclick="closePlaylistsModal()" class="text-gray-400 hover:text-white" title="Close">
+                    <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+                </button>
+            </div>
+            <div id="pl-status" class="text-[10px] font-mono text-gray-500 mb-2 text-center min-h-[14px]"></div>
+            <div id="pl-picker" class="flex-grow overflow-y-auto custom-scroll space-y-2 mb-3 min-h-[56px]"></div>
+            <div class="border-t border-white/10 pt-3 mb-3">
+                <span class="micro-label">Paste description</span>
+                <textarea id="paste-desc" class="field mt-2 h-20 resize-none font-mono text-[11px]" placeholder="v:1&#10;# id | name | stream_url | genre | image_url | tags&#10;my-station | Name | https://… | … | … | none"></textarea>
+                <button id="paste-import-btn" onclick="importPasted()" class="w-full mt-2 py-2 bg-white/10 text-gray-200 rounded-lg text-xs font-bold hover:bg-white/20 transition">Import Pasted</button>
+            </div>
+            <p class="text-[9px] text-gray-600 leading-relaxed mb-3">Create an unlisted YouTube playlist named "OnlineRadioPlayer) my list" and paste your stations into its description (format §7). Each description fits ~40+ stations.</p>
+            <button id="pl-done-btn" onclick="closePlaylistsModal()" class="w-full py-2.5 bg-cyan-500/20 text-cyan-400 rounded-lg text-xs font-bold hover:bg-cyan-500/30 transition">Done</button>
+        </div>
+    </div>
+
+    <!-- Toast (transient status + undo) -->
+    <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] glass rounded-xl px-4 py-2.5 flex items-center gap-3 text-xs shadow-2xl border border-white/10">
+        <span id="toast-msg" class="max-w-[260px] truncate"></span>
+        <button id="toast-action" class="hidden font-bold tracking-wide text-cyan-400"></button>
+    </div>
+
+    <script>
+        /* ============================================================
+         * Online Radio Player — main application script
+         * Console prefixes: [Init] [Stations] [NowPlaying] [Sync]
+         * ============================================================ */
+        console.log('[Init] boot script loaded');
+
+        // ---- App configuration (single const block) ----
+        const GOOGLE_CLIENT_ID = '177628110222-km3t6tl1kei85qtsg2u01flm4il4kbpq.apps.googleusercontent.com';
+        const GOOGLE_API_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
+        // Only unlisted playlists whose (trimmed) title starts with this prefix are importable "station packs".
+        const PLAYLIST_PREFIX = 'OnlineRadioPlayer)';
+        // The ONLY station the app knows out of the box. On first run it is the single list entry and the DEFAULT.
+        const FALLBACK_STATION = {
+            id: "1fm-costa-del-mar",
+            name: "1.FM - Costa Del Mar Chillout",
+            stream_url: "https://strm112.1.fm/costadelmarchillout_mobile_mp3",
+            genre: "chillout",
+            image_url: "https://ie.radio.net/300/costadelmar.png?version=7ca58433d02bcd777d68793546345464",
+            tags: []
+        };
+
+        // ---- Runtime state ----
+        const audioEl = document.getElementById('audio-player');
+        let isPlaying = false;
+        let isShuffled = false;
+        let currentStationId = null;
+        let formEditId = null;      // id of the station being edited (null = add new)
+        let playlistCache = [];    // {id,title,description} from the last YouTube fetch
+        let tokenClient = null;
+
+        // ---- localStorage access (ALL keys orp_-prefixed; NEVER call localStorage.clear()) ----
+        function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+        function lsSet(key, val) { try { localStorage.setItem(key, String(val)); } catch (e) { console.warn('[Init] lsSet failed:', key, e); } }
+        function lsDel(key) { try { localStorage.removeItem(key); } catch (e) {} }
+
+        function getStations() { try { const v = JSON.parse(lsGet('orp_stations')); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+        function saveStations(list) { lsSet('orp_stations', JSON.stringify(list)); }
+        function getDefaultId() { return lsGet('orp_default_id'); }
+        function setDefaultId(id) { id ? lsSet('orp_default_id', id) : lsDel('orp_default_id'); }
+        function getHidden() { try { const v = JSON.parse(lsGet('orp_hidden')); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+        function saveHidden(arr) { lsSet('orp_hidden', JSON.stringify(arr)); }
+        function getVolume() { const v = parseFloat(lsGet('orp_volume')); return (isNaN(v) || v < 0 || v > 1) ? 0.7 : v; }
+        function getSyncTime() { const t = parseInt(lsGet('orp_sync_time'), 10); return isNaN(t) ? 0 : t; }
+        function saveSyncTime(t) { lsSet('orp_sync_time', String(t)); }
+
+        // ---- Small utilities ----
+        function escapeHtml(s) { return String(s).replace(/\&/g, '\&amp;').replace(/\</g, '\&lt;').replace(/\>/g, '\&gt;').replace(/"/g, '\&quot;').replace(/'/g, '\&#39;'); }
+        function formatTime(s) { const m = Math.floor(s / 60); const sec = Math.floor(s % 60); return m + ":" + (sec < 10 ? "0" + sec : sec); }
+        function isUrl(v) { return /^https?:\/\//i.test(String(v).trim()); }
+        // Suggest a kebab-case id from a display name.
+        function kebabCase(name) {
+            return String(name || '').trim().toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 40) || 'station';
+        }
+        function getCurrentStation() { const list = getStations(); return list.find(s => s.id === currentStationId) || null; }
+
+        // iOS: programmatic volume is ignored (WebKit), so hide the volume row (sibling does the same).
+        (function detectIOS() {
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            if (isIOS) { const v = document.getElementById('volume-row'); if (v) v.classList.add('hidden'); console.log('[Init] iOS detected - volume row hidden (use hardware volume buttons)'); }
+        })();
+
+        // ---- Which station is the effective default (defId, else fallback, else first) ----
+        function effectiveDefaultId() {
+            const list = getStations();
+            const defId = getDefaultId();
+            if (defId && list.some(s => s.id === defId)) return defId;
+            if (list.some(s => s.id === FALLBACK_STATION.id)) return FALLBACK_STATION.id;
+            return list[0] ? list[0].id : null;
+        }
+
+        // ---- Rendering: station list ----
+        function renderStationList() {
+            const list = getStations();
+            const container = document.getElementById('station-container');
+            const defId = effectiveDefaultId();
+            container.innerHTML = '';
+            list.forEach((st) => {
+                const active = st.id === currentStationId;
+                const isDefault = st.id === defId;
+                const row = document.createElement('div');
+                row.className = 'station-item cursor-pointer p-2 pr-3 rounded-xl text-xs text-gray-400 hover:bg-white/5 transition flex items-center space-x-3 border border-transparent' + (active ? ' active' : '');
+                row.dataset.id = st.id;
+                const img = st.image_url ?
+                    `<img src="${escapeHtml(st.image_url)}" class="w-9 h-9 object-cover rounded-lg border border-white/10 flex-shrink-0" alt="">` :
+                    `<div class="w-9 h-9 rounded-lg bg-white/10 flex-shrink-0 flex items-center justify-center"><svg width="16" height="16" fill="#94a3b8" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div>`;
+                row.innerHTML = `
+                    ${img}
+                    <div class="overflow-hidden flex-grow">
+                        <p class="truncate font-semibold ${active ? 'text-cyan-400' : 'text-gray-300'}">${escapeHtml(st.name)}</p>
+                        ${st.genre ? `<p class="text-[9px] text-gray-500 truncate">${escapeHtml(st.genre)}</p>` : ''}
+                    </div>
+                    <div class="flex items-center flex-shrink-0" onclick="event.stopPropagation();">
+                        <button class="row-btn p-1 text-gray-600 hover:text-cyan-400" title="Edit" onclick="openEditStation('${st.id}')"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M16.86 4.49l1.69-1.69a1.88 1.88 0 112.65 2.65L7.5 19.1a4.5 4.5 0 01-1.9 1.13l-2.68.8.8-2.68a4.5 4.5 0 011.13-1.9L16.86 4.49z"/></svg></button>
+                        <button class="star-btn p-1 ${isDefault ? 'text-cyan-400' : 'text-gray-600 hover:text-cyan-400'}" title="${isDefault ? 'Default station' : 'Set as default'}" onclick="setDefaultStation('${st.id}')">
+                            <svg width="15" height="15" fill="${isDefault ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+                        </button>
+                        <button class="row-btn p-1 ${list.length <= 1 ? 'text-gray-700' : 'text-gray-600 hover:text-red-400'}" title="${list.length <= 1 ? 'Last station (cannot remove)' : 'Remove'}" ${list.length <= 1 ? 'disabled' : ''} onclick="removeStation('${st.id}')">
+                            <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+                        </button>
+                    </div>`;
+                row.onclick = () => { selectStationById(st.id, { autoplay: true }); };
+                container.appendChild(row);
+            });
+        }
+
+        function setDefaultStation(id) {
+            const st = getStations().find(s => s.id === id);
+            if (!st) return;
+            setDefaultId(id);
+            console.log('[Stations] default set:', id);
+            renderStationList();
+            showToast('Default station: ' + st.name, { type: 'success' });
+        }
+
+        // ---- Toast ----
+        let toastTimer = null;
+        function showToast(msg, opts) {
+            opts = opts || {};
+            const toast = document.getElementById('toast');
+            const msgEl = document.getElementById('toast-msg');
+            const actionEl = document.getElementById('toast-action');
+            const color = { success: 'text-emerald-400', error: 'text-red-400', info: 'text-cyan-400' }[opts.type] || 'text-gray-200';
+            msgEl.textContent = msg;
+            msgEl.className = 'max-w-[250px] truncate ' + color;
+            if (opts.action) {
+                actionEl.textContent = opts.action;
+                actionEl.classList.remove('hidden');
+                actionEl.onclick = function () { const cb = opts.onAction; hideToast(); if (cb) cb(); };
+            } else {
+                actionEl.textContent = '';
+                actionEl.classList.add('hidden');
+                actionEl.onclick = null;
+            }
+            toast.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(hideToast, opts.duration || 5000);
+        }
+        function hideToast() { document.getElementById('toast').classList.add('hidden'); clearTimeout(toastTimer); }
+
+        // ---- Track display (ICY StreamTitle -> artist / track) ----
+        function setTrackTitle(text) {
+            const el = document.getElementById('track-title');
+            el.textContent = text;
+            el.classList.toggle('marquee', (text || '').length > 22);
+        }
+        function setTrackArtist(text) { document.getElementById('track-artist').textContent = text || ''; }
+
+        function applyNowPlaying(streamTitle) {
+            const station = getCurrentStation();
+            const parts = streamTitle.split(' - ');
+            let track, artist;
+            if (parts.length >= 2) { artist = parts[0].trim(); track = parts.slice(1).join(' - ').trim(); }
+            else { track = streamTitle.trim(); artist = (station && station.genre) ? station.genre : (station ? station.name : ''); }
+            setTrackTitle(track || streamTitle);
+            setTrackArtist(artist || '');
+            if ('mediaSession' in navigator && navigator.mediaSession.metadata) {
+                try { navigator.mediaSession.metadata.title = track || streamTitle; navigator.mediaSession.metadata.artist = artist || ''; } catch (e) {}
+            }
+            console.log('[NowPlaying] StreamTitle:', streamTitle, '=> track:', track, '| artist:', artist);
+        }
+        function renderNowPlayingDefault(station) { setTrackTitle(station.name); setTrackArtist(station.genre ? station.genre : ''); }
+        function showNowPlayingUnavailable() { setTrackTitle('Now playing info not available'); setTrackArtist(''); console.log('[NowPlaying] now-playing info not available'); }
+
+        // ---- LIVE status ----
+        function updateLiveStatus(playing) {
+            const dot = document.getElementById('live-dot');
+            const label = document.getElementById('live-label');
+            if (playing) { dot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400 live-dot-pulse'; label.textContent = 'LIVE'; label.className = 'text-[10px] font-bold tracking-[0.2em] uppercase text-cyan-400'; }
+            else { dot.className = 'w-1.5 h-1.5 rounded-full bg-gray-600'; label.textContent = 'STOPPED'; label.className = 'text-[10px] font-bold tracking-[0.2em] uppercase text-gray-500'; }
+        }
+
+        // ---- Volume (persisted, hidden on iOS) ----
+        function applyVolume(v) {
+            v = Math.min(1, Math.max(0, Number(v) || 0));
+            audioEl.volume = v;
+            lsSet('orp_volume', String(v));
+            const slider = document.getElementById('volume-slider');
+            if (slider) slider.value = Math.round(v * 100);
+        }
+        function onVolumeInput(val) { applyVolume(Number(val) / 100); }
+
+        // ---- Listen-since-playback-start timer ----
+        let listenSeconds = 0;
+        let listenInterval = null;
+        function resetListenTimer() {
+            listenSeconds = 0;
+            document.getElementById('listen-timer').textContent = '00:00';
+            document.getElementById('pulse-bar').classList.remove('pulse-bar');
+        }
+        function startListenTimer() {
+            stopListenTimer();
+            document.getElementById('pulse-bar').classList.add('pulse-bar');
+            listenInterval = setInterval(() => { listenSeconds++; document.getElementById('listen-timer').textContent = formatTime(listenSeconds); }, 1000);
+        }
+        function stopListenTimer() { if (listenInterval) { clearInterval(listenInterval); listenInterval = null; } }
+
+        // ---- Playback state (driven by audio-element events) ----
+        function setPlayState(playing) {
+            if (isPlaying === playing) return;
+            isPlaying = playing;
+            document.getElementById('icon-path').setAttribute('d', playing ? 'M6 19h4V5H6v14zm8-14v14h4V5h-4z' : 'M8 5v14l11-7z');
+            updateLiveStatus(playing);
+            if (playing) { startListenTimer(); startVisualizer(); var _st = getCurrentStation(); if (_st) startIcyPolling(_st.stream_url); }
+            else { stopListenTimer(); stopVisualizer(); stopIcyPolling(); resetIcy(); }
+            if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; } catch (e) {}
+            }
+        }
+
+        function updateMediaSession(station) {
+            if (!('mediaSession' in navigator)) return;
+            try {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: station.name,
+                    artist: station.genre ? station.genre : 'Live Radio',
+                    album: 'Online Radio Player',
+                    artwork: station.image_url ? [{ src: station.image_url, sizes: '300x300', type: 'image/png' }] : []
+                });
+                navigator.mediaSession.setActionHandler('play', function () { audioEl.play().catch(function () {}); });
+                navigator.mediaSession.setActionHandler('pause', function () { audioEl.pause(); });
+                navigator.mediaSession.setActionHandler('previoustrack', function () { playPrev(); });
+                navigator.mediaSession.setActionHandler('nexttrack', function () { playNext(); });
+            } catch (e) { console.log('[NowPlaying] mediaSession unavailable:', e.message); }
+        }
+
+        // Audio-element event wiring (single source of truth for isPlaying)
+        audioEl.addEventListener('playing', function () { if (!isPlaying) setPlayState(true); });
+        audioEl.addEventListener('pause', function () { if (isPlaying) setPlayState(false); });
+        audioEl.addEventListener('error', function () {
+            if (!audioEl.getAttribute('src')) return;
+            if (isPlaying) { console.log('[Init] stream errored mid-play'); showToast('Stream error. The link may be broken.', { type: 'error' }); setPlayState(false); }
+        });
+
+        function doPlay(station) {
+            console.log('[Init] play():', station.name);
+            audioEl.play().then(function () { console.log('[Init] playing:', station.name); })
+                .catch(function (err) {
+                    console.log('[Init] play() rejected:', (err && err.name) || 'Error', '-', (err && err.message) || err);
+                    if (err && err.name === 'NotAllowedError') { showToast('Press Play to resume…', { type: 'info', duration: 6000 }); }
+                    else { showToast('Failed to play. The link may be broken.', { type: 'error' }); setPlayState(false); }
+                });
+        }
+
+        function selectStation(station, opts) {
+            opts = opts || {};
+            const autoplay = opts.autoplay !== false;
+            audioEl.pause();
+            resetIcy();
+            currentStationId = station.id;
+            resetListenTimer();
+            renderStationList();
+            renderNowPlayingDefault(station);
+            updateMediaSession(station);
+            audioEl.src = station.stream_url;
+            audioEl.load();
+            if (autoplay) doPlay(station);
+        }
+        function selectStationById(id, opts) { const st = getStations().find(function (s) { return s.id === id; }); if (st) selectStation(st, opts); }
+
+        function togglePlay() {
+            const station = getCurrentStation();
+            if (!station) { showToast('No station selected', { type: 'info' }); return; }
+            if (isPlaying) { audioEl.pause(); }
+            else {
+                if (!audioEl.getAttribute('src')) { audioEl.src = station.stream_url; audioEl.load(); resetListenTimer(); }
+                doPlay(station);
+            }
+        }
+
+        function playNext() {
+            const list = getStations(); if (!list.length) return;
+            let idx = -1; for (let i = 0; i < list.length; i++) { if (list[i].id === currentStationId) { idx = i; break; } }
+            const next = list[(idx + 1) % list.length];
+            selectStation(next, { autoplay: true });
+            console.log('[Stations] next =>', next.id);
+        }
+        function playPrev() {
+            const list = getStations(); if (!list.length) return;
+            let idx = -1; for (let i = 0; i < list.length; i++) { if (list[i].id === currentStationId) { idx = i; break; } }
+            const prev = list[(idx - 1 + list.length) % list.length];
+            selectStation(prev, { autoplay: true });
+            console.log('[Stations] prev =>', prev.id);
+        }
+        function shufflePlay() {
+            const list = getStations(); if (!list.length) return;
+            let pick = list[Math.floor(Math.random() * list.length)];
+            if (list.length > 1) { let guard = 0; while (pick.id === currentStationId && guard++ < 5) { pick = list[Math.floor(Math.random() * list.length)]; } }
+            console.log('[Stations] shuffle =>', pick.id);
+            selectStation(pick, { autoplay: true });
+        }
+
+        function stopPlayback() {
+            audioEl.pause();
+            audioEl.removeAttribute('src');
+            audioEl.load();
+            setPlayState(false);
+            stopIcyPolling();
+            resetIcy();
+            console.log('[Init] playback stopped (reset)');
+        }
+
+        // ---- ICY now-playing poller (2-strike; only while playing) ----
+        const ICY = { metaint: 0, buffer: '', strikes: 0, lastTitle: null, timer: null, fetching: false, streamUrl: null };
+
+        function resetIcy() {
+            ICY.metaint = 0; ICY.buffer = ''; ICY.strikes = 0; ICY.lastTitle = null; ICY.fetching = false;
+            if (ICY.timer) { clearInterval(ICY.timer); ICY.timer = null; }
+        }
+        function stopIcyPolling() { if (ICY.timer) { clearInterval(ICY.timer); ICY.timer = null; } }
+        function startIcyPolling(streamUrl) {
+            stopIcyPolling();
+            ICY.metaint = 0; ICY.buffer = ''; ICY.strikes = 0; ICY.lastTitle = null; ICY.fetching = false;
+            ICY.streamUrl = streamUrl;
+            doIcyFetch();
+            ICY.timer = setInterval(doIcyFetch, 5000);
+            console.log('[Init] ICY polling started (5s interval)');
+        }
+        function parseStreamTitle(raw) { const m = /StreamTitle='([^']*)'/.exec(raw || ''); return m ? m[1] : null; }
+
+        function readUpTo(body, maxBytes) {
+            return new Promise(function (resolve, reject) {
+                const reader = body.getReader();
+                const parts = []; let total = 0;
+                (function pump() {
+                    reader.read().then(function (res) {
+                        if (res.done) { resolve(parts); return; }
+                        parts.push(res.value); total += res.value.length;
+                        if (total >= maxBytes) { try { reader.cancel().catch(function () {}); } catch (e) {} resolve(parts); return; }
+                        pump();
+                    }).catch(reject);
+                })();
+            });
+        }
+
+        function doIcyFetch() {
+            if (!ICY.streamUrl || ICY.fetching) return;
+            ICY.fetching = true;
+            const ctrl = new AbortController();
+            const to = setTimeout(function () { ctrl.abort(); }, 6000);
+            fetch(ICY.streamUrl, { headers: { 'Icy-MetaData': '1' }, cache: 'no-store', signal: ctrl.signal })
+                .then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    const headerMi = parseInt(r.headers.get('icy-metaint') || '0', 10);
+                    if (!ICY.metaint && headerMi) ICY.metaint = headerMi;
+                    const mi = ICY.metaint || headerMi;
+                    if (!mi) throw new Error('icy-metaint missing');
+                    const window_ = mi * 2 + 256;
+                    return readUpTo(r.body, window_).then(function (parts) {
+                        let total = 0; parts.forEach(function (p) { total += p.length; });
+                        const bytes = new Uint8Array(total); let off = 0;
+                        parts.forEach(function (p) { bytes.set(p, off); off += p.length; });
+                        return parseStreamTitle(new TextDecoder().decode(bytes));
+                    });
+                })
+                .then(function (meta) {
+                    clearTimeout(to); ICY.fetching = false;
+                    if (meta) { ICY.strikes = 0; if (meta !== ICY.lastTitle) { ICY.lastTitle = meta; applyNowPlaying(meta); } console.log('[NowPlaying] meta:', meta); }
+                    else { ICY.strikes++; console.log('[NowPlaying] strike', ICY.strikes, '/2 (no StreamTitle in window)'); if (ICY.strikes >= 2) { stopIcyPolling(); showNowPlayingUnavailable(); } }
+                })
+                .catch(function (err) {
+                    clearTimeout(to); ICY.fetching = false; ICY.strikes++;
+                    console.log('[NowPlaying] ICY error:', (err && err.name) || 'Error', '-', (err && err.message) || err);
+                    if (ICY.strikes >= 2) { stopIcyPolling(); showNowPlayingUnavailable(); }
+                });
+        }
+
+        // ---- 5-bar visualizer (Web Audio AnalyserNode + CSS fallback) ----
+        const viz = { ctx: null, analyser: null, rafId: null, running: false, fallbackInterval: null, levels: [0, 0, 0, 0, 0] };
+        function attachAnalyser() {
+            if (viz.ctx || viz.analyser) return;
+            try {
+                const Ctx = window.AudioContext || window.webkitAudioContext;
+                viz.ctx = new Ctx();
+                const src = viz.ctx.createMediaElementSource(audioEl);
+                viz.analyser = viz.ctx.createAnalyser();
+                viz.analyser.fftSize = 256;
+                viz.analyser.smoothingTimeConstant = 0.8;
+                src.connect(viz.analyser);
+                viz.analyser.connect(viz.ctx.destination);
+                console.log('[Init] analyser attached to audio element');
+            } catch (e) { console.log('[Init] analyser attach failed:', e.message); viz.ctx = null; viz.analyser = null; }
+        }
+        function getBands() {
+            if (!viz.analyser) return null;
+            const data = new Uint8Array(viz.analyser.frequencyBinCount);
+            viz.analyser.getByteFrequencyData(data);
+            const n = data.length, out = [];
+            for (let i = 0; i < 5; i++) {
+                const lo = Math.floor(n * i / 5), hi = Math.max(lo + 1, Math.floor(n * (i + 1) / 5));
+                let sum = 0, c = 0; for (let j = lo; j < hi; j++) { sum += data[j]; c++; }
+                out.push(c ? sum / c / 255 : 0);
+            }
+            return out;
+        }
+        function getBars() { return document.querySelectorAll('#visualizer .bar'); }
+        function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; bar.style.height = Math.round(20 + Math.max(0, Math.min(1, level)) * 80) + 'px'; }
+        function startVisualizer() {
+            if (viz.running) return;
+            viz.running = true; viz.levels = [0, 0, 0, 0, 0];
+            attachAnalyser();
+            if (viz.analyser && viz.ctx.state === 'suspended') { viz.ctx.resume().catch(function () {}); }
+            if (viz.analyser) {
+                (function animate() {
+                    if (!viz.running) return;
+                    const bands = getBands();
+                    for (let i = 0; i < 5; i++) { const target = bands ? bands[i] : 0; viz.levels[i] = viz.levels[i] * 0.5 + target * 0.5; setBar(i, viz.levels[i]); }
+                    viz.rafId = requestAnimationFrame(animate);
+                })();
+            } else {
+                let t = 0;
+                viz.fallbackInterval = setInterval(function () {
+                    if (!viz.running) return;
+                    for (let i = 0; i < 5; i++) setBar(i, 0.3 + 0.5 * Math.abs(Math.sin(t + i * 0.9)));
+                    t += 0.15;
+                }, 120);
+            }
+            console.log('[Init] visualizer started', viz.analyser ? '(real audio analysis)' : '(CSS fallback)');
+        }
+        function stopVisualizer() {
+            if (!viz.running) return;
+            viz.running = false;
+            if (viz.rafId) { cancelAnimationFrame(viz.rafId); viz.rafId = null; }
+            if (viz.fallbackInterval) { clearInterval(viz.fallbackInterval); viz.fallbackInterval = null; }
+            for (let i = 0; i < 5; i++) setBar(i, 0);
+            if (viz.ctx) { try { viz.ctx.suspend().catch(function () {}); } catch (e) {} }
+        }
+
+        // ---- Station form ----
+        // ---- Station form (add / edit / test / reorder) ----
+        function openStationForm(editId) {
+            formEditId = (typeof editId === 'string' && editId) ? editId : null;
+            if (formEditId) { openEditStation(formEditId); return; }
+            document.getElementById('form-title').textContent = 'Add station';
+            document.getElementById('form-name').value = '';
+            document.getElementById('form-id').value = '';
+            document.getElementById('form-id').placeholder = 'auto-generated (kebab-case)';
+            document.getElementById('form-stream').value = '';
+            document.getElementById('form-genre').value = '';
+            document.getElementById('form-image').value = '';
+            document.getElementById('form-tags').value = '';
+            const ts = document.getElementById('test-stream-result'); ts.textContent = ''; ts.className = 'inline-flex items-center text-[10px] mt-1 hidden';
+            document.getElementById('reorder-row').classList.add('hidden');
+            document.getElementById('station-form-modal').classList.remove('hidden');
+            document.getElementById('form-name').focus();
+        }
+        function openEditStation(id) {
+            const st = getStations().find(function (s) { return s.id === id; });
+            if (!st) return;
+            formEditId = id;
+            document.getElementById('form-title').textContent = 'Edit station';
+            document.getElementById('form-name').value = st.name;
+            document.getElementById('form-id').value = st.id;
+            document.getElementById('form-id').placeholder = st.id;
+            document.getElementById('form-stream').value = st.stream_url;
+            document.getElementById('form-genre').value = st.genre || '';
+            document.getElementById('form-image').value = st.image_url || '';
+            document.getElementById('form-tags').value = (st.tags || []).join(', ');
+            const ts = document.getElementById('test-stream-result'); ts.textContent = ''; ts.className = 'inline-flex items-center text-[10px] mt-1 hidden';
+            document.getElementById('reorder-row').classList.toggle('hidden', getStations().length <= 1);
+            document.getElementById('station-form-modal').classList.remove('hidden');
+        }
+        function closeStationForm() { document.getElementById('station-form-modal').classList.add('hidden'); formEditId = null; }
+        function moveStationFromForm(dir) {
+            const id = formEditId; if (!id) return;
+            const list = getStations(); if (list.length <= 1) return;
+            const i = list.findIndex(function (s) { return s.id === id; });
+            const j = i + dir;
+            if (i === -1 || j < 0 || j >= list.length) return;
+            const tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+            saveStations(list); renderStationList();
+            document.getElementById('form-id').value = id; document.getElementById('form-id').placeholder = id;
+            console.log('[Stations] reordered:', id, 'dir', dir);
+        }
+
+        function testStream() {
+            const url = document.getElementById('form-stream').value.trim();
+            const el = document.getElementById('test-stream-result');
+            el.classList.remove('hidden');
+            if (!url) { el.textContent = 'Enter a stream URL first.'; el.className = 'inline-flex items-center text-[10px] mt-1 text-amber-400'; return; }
+            el.textContent = 'Testing…'; el.className = 'inline-flex items-center text-[10px] mt-1 text-cyan-400';
+            const ctrl = new AbortController();
+            const to = setTimeout(function () { ctrl.abort(); }, 5000);
+            fetch(url, { method: 'GET', signal: ctrl.signal, headers: { 'Icy-MetaData': '1' }, cache: 'no-store' })
+                .then(function (r) {
+                    clearTimeout(to);
+                    const ct = (r.headers.get('content-type') || '').split(';')[0];
+                    const mi = r.headers.get('icy-metaint');
+                    if (r.ok) { el.textContent = 'OK · HTTP ' + r.status + (mi ? ' · icy-metaint=' + mi : '') + (ct ? ' · ' + ct : ''); el.className = 'inline-flex items-center text-[10px] mt-1 text-emerald-400'; }
+                    else { el.textContent = 'HTTP ' + r.status + (ct ? ' · ' + ct : ''); el.className = 'inline-flex items-center text-[10px] mt-1 text-red-400'; }
+                    try { if (r.body) r.body.cancel().catch(function () {}); } catch (e) {}
+                    console.log('[Init] test stream:', r.status, ct, 'icy-metaint:', mi);
+                })
+                .catch(function (err) {
+                    clearTimeout(to);
+                    el.textContent = (err.name === 'AbortError') ? 'Timeout (>5s) — link may be slow or broken' : (err.name || 'Error') + ' (may be blocked by CORS / unreachable)';
+                    el.className = 'inline-flex items-center text-[10px] mt-1 text-red-400';
+                    console.log('[Init] test stream failed:', (err.name || 'Error'), (err.message || err));
+                });
+        }
+
+        function saveStationForm() {
+            const name = document.getElementById('form-name').value.trim();
+            const stream = document.getElementById('form-stream').value.trim();
+            if (!name) { showToast('Name is required', { type: 'error' }); return; }
+            if (!stream) { showToast('Stream URL is required', { type: 'error' }); return; }
+            if (!/^https?:\/\//i.test(stream)) { showToast('Stream URL must start with http(s)://', { type: 'error' }); return; }
+            let id = document.getElementById('form-id').value.trim() || kebabCase(name);
+            if (formEditId && id !== formEditId) { showToast('ID cannot be changed on an existing station', { type: 'error' }); id = formEditId; }
+            const genre = document.getElementById('form-genre').value.trim();
+            const image = document.getElementById('form-image').value.trim();
+            const tags = document.getElementById('form-tags').value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
+            const list = getStations();
+            if (formEditId) {
+                const idx = list.findIndex(function (s) { return s.id === formEditId; });
+                if (idx === -1) { showToast('Station not found', { type: 'error' }); return; }
+                list[idx] = { id: id, name: name, stream_url: stream, genre: genre, image_url: image, tags: tags };
+                saveStations(list); console.log('[Stations] updated:', id); showToast('Station updated', { type: 'success' });
+                if (currentStationId === id) renderNowPlayingDefault(list[idx]);
+            } else {
+                if (list.some(function (s) { return s.id === id; })) { showToast('A station with that ID already exists', { type: 'error' }); return; }
+                list.push({ id: id, name: name, stream_url: stream, genre: genre, image_url: image, tags: tags });
+                saveStations(list); console.log('[Stations] added:', id); showToast('Station added', { type: 'success' });
+            }
+            renderStationList();
+            closeStationForm();
+        }
+
+        function addStation() { openStationForm(null); }
+        function removeStation(id) {
+            if (id === FALLBACK_STATION.id) { showToast('The default fallback station cannot be removed', { type: 'error' }); return; }
+            const list = getStations();
+            const idx = list.findIndex(function (s) { return s.id === id; });
+            if (idx === -1) return;
+            if (list.length <= 1) { showToast('Cannot remove the last station', { type: 'error' }); return; }
+            const removed = list.splice(idx, 1)[0];
+            saveStations(list);
+            const hidden = getHidden(); hidden.push(removed); saveHidden(hidden);
+            if (getDefaultId() === id) setDefaultId('');
+            if (currentStationId === id) stopPlayback();
+            renderStationList();
+            console.log('[Stations] removed:', id);
+            showToast('Removed "' + removed.name + '"', { type: 'info', action: 'UNDO', onAction: function () { restoreHidden(removed); } });
+        }
+        function restoreHidden(station) {
+            const list = getStations(); list.push(station); saveStations(list);
+            saveHidden(getHidden().filter(function (h) { return h.id !== station.id; }));
+            renderStationList(); showToast('Restored "' + station.name + '"', { type: 'success' });
+        }
+        function resetToDefault() {
+            const defId = effectiveDefaultId();
+            const st = getStations().find(function (s) { return s.id === defId; });
+            if (st) { selectStation(st, { autoplay: true }); showToast('Reset to ' + st.name, { type: 'success' }); }
+            else { stopPlayback(); }
+        }
+
+        // ---- YouTube playlist import (GSI google.accounts.id token, youtube.readonly) ----
+        function initGsi() {
+            if (window.google && window.google.accounts && window.google.accounts.id) { setupGsi(); return; }
+            if (window.__orpGsiLoading) return;
+            window.__orpGsiLoading = true;
+            window.gsiCallback = function () { setupGsi(); };
+            const s = document.createElement('script');
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.async = true; s.defer = true;
+            s.onload = function () { if (window.google && window.google.accounts && window.google.accounts.id) setupGsi(); };
+            document.head.appendChild(s);
+            console.log('[Sync] GSI client injected');
+        }
+        function setupGsi() {
+            try {
+                if (window.google && window.google.accounts && window.google.accounts.id) { window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, auto_select: false, itp: true }); console.log('[Sync] GSI initialized'); }
+            } catch (e) { console.log('[Sync] GSI init failed:', (e && e.message) || e); }
+        }
+        function getToken() { return (window.google && window.google.accounts && window.google.accounts.id) ? window.google.accounts.id.getToken() : null; }
+
+        async function fetchPlaylists() {
+            const statusEl = document.getElementById('pl-status');
+            const picker = document.getElementById('pl-picker');
+            statusEl.textContent = 'Fetching…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
+            picker.innerHTML = '<div class="text-center text-[11px] text-gray-500 py-4">Loading…</div>';
+            try {
+                if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.indexOf('YOUR_') !== -1) { statusEl.textContent = 'No Google Client ID configured — paste the description instead.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-amber-400'; picker.innerHTML = ''; console.log('[Sync] no client_id — use paste import'); return; }
+                const token = await getToken();
+                const auth = token ? 'Bearer ' + token : '';
+                const res = await fetch('https://www.googleapis.com/youtube/v3/playlists?part=snippet&maxResults=100', { headers: { 'Authorization': auth } });
+                if (res.status === 401 || res.status === 403) { statusEl.textContent = 'YouTube auth failed (HTTP ' + res.status + ') — check scopes / paste the description instead.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
+                const data = await res.json();
+                if (data.error) { statusEl.textContent = 'YouTube API error: ' + data.error.message; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
+                const all = (data.items || []).filter(function (p) { return p.snippet && p.snippet.title.indexOf(PLAYLIST_PREFIX) === 0; });
+                if (!playlistCache.length) playlistCache = all; else { all.forEach(function (p) { const i = playlistCache.findIndex(function (x) { return x.id === p.id; }); if (i >= 0) playlistCache[i] = p; else playlistCache.push(p); }); }
+                renderPlaylists();
+                statusEl.textContent = playlistCache.length + ' playlist(s) match "' + PLAYLIST_PREFIX + '"';
+                statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-gray-500';
+                const ls = document.getElementById('last-sync'); if (ls && ls.querySelector('span')) ls.querySelector('span').textContent = new Date().toLocaleString();
+                console.log('[Sync] playlists fetched:', playlistCache.length);
+            } catch (e) { statusEl.textContent = 'Error fetching playlists: ' + ((e && e.message) || e); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; console.log('[Sync] fetch failed:', (e && e.message) || e); }
+        }
+        function renderPlaylists() {
+            const picker = document.getElementById('pl-picker');
+            picker.innerHTML = '';
+            if (!playlistCache.length) { picker.innerHTML = '<div class="text-[11px] text-gray-500 text-center py-3">No matching playlists found.</div>'; return; }
+            playlistCache.forEach(function (p) {
+                const cleanTitle = (p.title || '').replace(PLAYLIST_PREFIX, '').trim() || p.title;
+                const item = document.createElement('div');
+                item.className = 'cursor-pointer p-2 rounded-lg text-xs text-gray-300 hover:bg-cyan-500/15 hover:text-cyan-400 border border-white/10 transition select-none';
+                item.innerHTML = '<svg class="w-4 h-4 inline-block mr-1 -mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" /></svg>' + escapeHtml(cleanTitle);
+                item.onclick = function () { importPlaylistById(p.id); };
+                picker.appendChild(item);
+            });
+        }
+        // Parse the strict v:1 station-pack description (spec §7). Header must match exactly.
+        function parsePlaylistDescription(desc) {
+            if (!desc || !String(desc).trim()) return { valid: false, error: 'empty description' };
+            const lines = String(desc).split('\n').map(function (l) { return l.replace(/\r/g, ''); }).filter(function (l) { return l.trim().length > 0; });
+            if (lines.length < 2) return { valid: false, error: 'too short (need v:1 + header + stations)' };
+            if (lines[0].trim() !== 'v:1') return { valid: false, error: 'first line must be exactly "v:1"' };
+            if (lines[1].trim() !== '# id | name | stream_url | genre | image_url | tags') return { valid: false, error: 'header line does not match the required format' };
+            const stations = [];
+            for (let i = 2; i < lines.length; i++) {
+                const cols = lines[i].split('|').map(function (c) { return c.trim(); });
+                if (cols.length < 5) return { valid: false, error: 'row needs at least 5 columns: ' + lines[i] };
+                const id = cols[0], name = cols[1], stream = cols[2], genre = cols[3], image = cols[4];
+                let tags = cols[5] || ''; if (tags === 'none') tags = '';
+                if (!id || !name || !stream) return { valid: false, error: 'missing required field in row: ' + lines[i] };
+                if (!/^https?:\/\//i.test(stream)) return { valid: false, error: 'stream_url must be http(s): ' + stream };
+                stations.push({ id: id, name: name, stream_url: stream, genre: genre || '', image_url: image || '', tags: tags ? tags.split(',').map(function (t) { return t.trim(); }).filter(Boolean) : [] });
+            }
+            if (!stations.length) return { valid: false, error: 'no station rows found' };
+            return { valid: true, stations: stations };
+        }
+        function mergeStations(incoming, sourceTitle) {
+            const list = getStations();
+            let added = 0, replaced = 0;
+            incoming.forEach(function (ns) {
+                const idx = list.findIndex(function (s) { return s.id === ns.id; });
+                if (idx >= 0) { list[idx] = ns; replaced++; } else { list.push(ns); added++; }
+            });
+            saveStations(list);
+            renderStationList();
+            console.log('[Sync] merged from', sourceTitle, '- added:', added, 'replaced:', replaced);
+        }
+        async function importPlaylistById(id) {
+            const statusEl = document.getElementById('pl-status');
+            const item = playlistCache.find(function (p) { return p.id === id; });
+            if (!item) return;
+            statusEl.textContent = 'Importing…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
+            try {
+                const parsed = parsePlaylistDescription(item.description);
+                if (!parsed.valid) { statusEl.textContent = 'Import failed: ' + (parsed.error || 'invalid format'); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; console.log('[Sync] import rejected:', parsed.error); return; }
+                mergeStations(parsed.stations, item.title);
+                statusEl.textContent = 'Imported ' + parsed.stations.length + ' station(s) from "' + item.title + '"';
+                statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-emerald-400';
+                closePlaylistsModal();
+                showToast('Imported ' + parsed.stations.length + ' station(s)', { type: 'success' });
+            } catch (e) { statusEl.textContent = 'Error: ' + (e.message || e); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; }
+        }
+        function importPasted() {
+            const text = document.getElementById('paste-desc').value;
+            if (!text.trim()) { showToast('Paste a playlist description first', { type: 'info' }); return; }
+            const parsed = parsePlaylistDescription(text);
+            if (!parsed.valid) { showToast('Import failed: ' + (parsed.error || 'invalid format'), { type: 'error' }); console.log('[Sync] paste import rejected:', parsed.error); return; }
+            mergeStations(parsed.stations, '(pasted description)');
+            document.getElementById('paste-desc').value = '';
+            showToast('Imported ' + parsed.stations.length + ' station(s)', { type: 'success' });
+        }
+        function openPlaylistsModal() { document.getElementById('playlists-modal').classList.remove('hidden'); fetchPlaylists(); }
+        function closePlaylistsModal() { document.getElementById('playlists-modal').classList.add('hidden'); }
+
+
+        // ---- Event bindings ----
+        function isTyping(el) { return el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable); }
+        function bindEvents() {
+            const vol = document.getElementById('volume-slider');
+            if (vol) vol.addEventListener('input', function (e) { onVolumeInput(e.target.value); });
+            ['station-form-modal', 'playlists-modal'].forEach(function (id) {
+                const el = document.getElementById(id);
+                el.addEventListener('click', function (e) { if (e.target === el) { if (id === 'station-form-modal') closeStationForm(); else closePlaylistsModal(); } });
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') { closeStationForm(); closePlaylistsModal(); }
+                if (e.code === 'Space' && !isTyping(e.target)) { e.preventDefault(); togglePlay(); }
+            });
+        }
+
+        // ---- Bootstrap ----
+        function init() {
+            console.log('[Init] init()');
+            if (lsGet('orp_stations') === null) { saveStations([FALLBACK_STATION]); console.log('[Init] first run — seeded fallback station'); }
+            const vol = getVolume();
+            applyVolume(vol);
+            const volSlider = document.getElementById('volume-slider');
+            if (volSlider) volSlider.value = Math.round(vol * 100);
+            renderStationList();
+            bindEvents();
+            initGsi();
+            const defId = effectiveDefaultId();
+            const defStation = getStations().find(function (s) { return s.id === defId; });
+            if (defStation) { console.log('[Init] booting with:', defStation.id); selectStation(defStation, { autoplay: true }); }
+            console.log('[Init] ready.');
+        }
+        if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+        else { init(); }
+    </script>
+</body>
+</html>
