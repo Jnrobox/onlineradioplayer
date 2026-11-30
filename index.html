@@ -599,7 +599,7 @@
             return out;
         }
         function getBars() { return document.querySelectorAll('#visualizer .bar'); }
-        function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; bar.style.height = Math.round(20 + Math.max(0, Math.min(1, level)) * 80) + 'px'; }
+        function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; const t = Math.max(0, Math.min(1, level)); bar.style.height = Math.round((20 + t * 80) * 0.8) + 'px'; } // bar height 16px..80px (max = 0.8x the original 100px peak)
         function startVisualizer() {
             if (viz.running) return;
             viz.running = true; viz.levels = [0, 0, 0, 0, 0];
