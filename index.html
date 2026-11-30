@@ -59,6 +59,7 @@
                 <span class="micro-label">Online Radio Player</span>
                 <span id="live-dot" class="w-1.5 h-1.5 rounded-full bg-gray-600"></span>
                 <span id="live-label" class="text-[10px] font-bold tracking-[0.2em] uppercase text-gray-500">Stopped</span>
+                <span id="elapsed" class="text-[10px] font-mono text-cyan-400" style="display:none">00:00</span>
             </div>
             <!-- Track info: marquee title + artist sub-line -->
             <div class="h-6 marquee-container flex items-center mb-1">
@@ -373,14 +374,29 @@
         }
         function onVolumeInput(val) { applyVolume(Number(val) / 100); }
 
+        // ---- Elapsed listening time (shown next to LIVE while playing) ----
+        let listenSeconds = 0;
+        let listenInterval = null;
+        function renderElapsed() { const el = document.getElementById('elapsed'); if (el) el.textContent = formatTime(listenSeconds); }
+        function startListenTimer() {
+            stopListenTimer();
+            listenSeconds = 0; renderElapsed();
+            const el = document.getElementById('elapsed'); if (el) el.style.display = 'inline';
+            listenInterval = setInterval(function () { listenSeconds++; renderElapsed(); }, 1000);
+        }
+        function stopListenTimer() {
+            if (listenInterval) { clearInterval(listenInterval); listenInterval = null; }
+            const el = document.getElementById('elapsed'); if (el) el.style.display = 'none';
+        }
+
         // ---- Playback state (driven by audio-element events) ----
         function setPlayState(playing) {
             if (isPlaying === playing) return;
             isPlaying = playing;
             document.getElementById('icon-path').setAttribute('d', playing ? 'M6 19h4V5H6v14zm8-14v14h4V5h-4z' : 'M8 5v14l11-7z');
             updateLiveStatus(playing);
-            if (playing) { startVisualizer(); var _st = getCurrentStation(); if (_st) startIcyPolling(_st.stream_url); }
-            else { stopVisualizer(); stopIcyPolling(); resetIcy(); }
+            if (playing) { startListenTimer(); startVisualizer(); var _st = getCurrentStation(); if (_st) startIcyPolling(_st.stream_url); }
+            else { stopListenTimer(); stopVisualizer(); stopIcyPolling(); resetIcy(); }
             if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; } catch (e) {}
             }
         }
