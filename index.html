@@ -562,7 +562,7 @@
         }
 
         // ---- 5-bar visualizer (Web Audio AnalyserNode + CSS fallback) ----
-        const viz = { ctx: null, analyser: null, rafId: null, running: false, fallbackInterval: null, levels: [0, 0, 0, 0, 0] };
+        const viz = { ctx: null, analyser: null, rafId: null, running: false, fallbackInterval: null, levels: [0, 0, 0, 0, 0], peak: [1, 1, 1, 1, 1] };
         function attachAnalyser() {
             if (viz.ctx || viz.analyser) return;
             try {
@@ -585,7 +585,10 @@
             for (let i = 0; i < 5; i++) {
                 const lo = Math.floor(n * i / 5), hi = Math.max(lo + 1, Math.floor(n * (i + 1) / 5));
                 let sum = 0, c = 0; for (let j = lo; j < hi; j++) { sum += data[j]; c++; }
-                out.push(c ? sum / c / 255 : 0);
+                const raw = (c ? sum / c : 0) / 255;                    // 0..1 energy for this band
+                const peak = Math.max(raw, viz.peak[i] * 0.99, 0.04);  // slowly-decaying per-band peak (auto-gain ref)
+                viz.peak[i] = peak;
+                out.push(Math.min(1, raw / peak));                      // normalise so every band has its own dynamic range
             }
             return out;
         }
@@ -593,7 +596,7 @@
         function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; const t = Math.max(0, Math.min(1, level)); bar.style.height = Math.round((20 + t * 80) * 0.8) + 'px'; } // bar height 16px..80px (max = 0.8x the original 100px peak)
         function startVisualizer() {
             if (viz.running) return;
-            viz.running = true; viz.levels = [0, 0, 0, 0, 0];
+            viz.running = true; viz.levels = [0, 0, 0, 0, 0]; viz.peak = [1, 1, 1, 1, 1];
             attachAnalyser();
             if (viz.analyser && viz.ctx.state === 'suspended') { viz.ctx.resume().catch(function () {}); }
             if (viz.analyser) {
