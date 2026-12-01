@@ -562,7 +562,7 @@
         }
 
         // ---- 5-bar visualizer (Web Audio AnalyserNode + CSS fallback) ----
-        const viz = { ctx: null, analyser: null, rafId: null, running: false, fallbackInterval: null, levels: [0, 0, 0, 0, 0], peak: [1, 1, 1, 1, 1] };
+        const viz = { ctx: null, analyser: null, rafId: null, running: false, fallbackInterval: null, levels: [0, 0, 0, 0, 0] };
         function attachAnalyser() {
             if (viz.ctx || viz.analyser) return;
             try {
@@ -587,15 +587,17 @@
             // Log-spaced edges (Hz) over the range music/radio actually occupies (not out to Nyquist),
             // so the top band sits in ~4–11 kHz (bright/air content) instead of 17–22 kHz (usually silent).
             const edges = [40, 150, 450, 1200, 4000, 11000];
+            const gain = [0.9, 1.0, 1.3, 1.7, 2.3];                    // per-band sensitivity (boost quieter highs)
+            const gamma = 1.6;                                          // curve: keeps a dynamic mid-range
+            const headroom = 0.85;                                      // cap so bars retain visual headroom (no pegging at max)
             const out = [];
             for (let i = 0; i < 5; i++) {
                 const lo = Math.max(0, Math.floor(edges[i] / binHz));
                 const hi = Math.min(binCount, Math.max(lo + 1, Math.ceil(edges[i + 1] / binHz)));
                 let sum = 0, c = 0; for (let j = lo; j < hi; j++) { sum += data[j]; c++; }
                 const raw = (c ? sum / c : 0) / 255;                    // 0..1 energy for this band
-                const peak = Math.max(raw, viz.peak[i] * 0.99, 0.04);  // slowly-decaying per-band peak (auto-gain ref)
-                viz.peak[i] = peak;
-                out.push(Math.min(1, raw / peak));                      // normalise so every band has its own dynamic range
+                const level = Math.min(1, raw * gain[i]);               // absolute level w/ per-band sensitivity
+                out.push(Math.min(1, Math.pow(level, gamma) * headroom)); // curve + headroom -> moves but rarely pegs
             }
             return out;
         }
@@ -603,7 +605,7 @@
         function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; const t = Math.max(0, Math.min(1, level)); bar.style.height = Math.round((20 + t * 80) * 0.5) + 'px'; } // bar height 10px..50px (max = 0.5x the original 100px peak)
         function startVisualizer() {
             if (viz.running) return;
-            viz.running = true; viz.levels = [0, 0, 0, 0, 0]; viz.peak = [1, 1, 1, 1, 1];
+            viz.running = true; viz.levels = [0, 0, 0, 0, 0];
             attachAnalyser();
             if (viz.analyser && viz.ctx.state === 'suspended') { viz.ctx.resume().catch(function () {}); }
             if (viz.analyser) {
