@@ -47,7 +47,7 @@
     <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 shadow-2xl border border-white/10 flex flex-col aspect-[1/2]">
         <!-- Visualizer -->
         <div class="text-center">
-            <div id="visualizer" class="flex justify-center items-end space-x-1 h-8 mb-5">
+            <div id="visualizer" class="flex justify-center items-end space-x-1 h-14 mb-5">
                 <div class="bar bg-cyan-500" style="height:8px"></div>
                 <div class="bar bg-blue-500" style="height:8px"></div>
                 <div class="bar bg-indigo-500" style="height:8px"></div>
@@ -600,7 +600,7 @@
             return out;
         }
         function getBars() { return document.querySelectorAll('#visualizer .bar'); }
-        function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; const t = Math.max(0, Math.min(1, level)); bar.style.height = Math.round((20 + t * 80) * 0.8) + 'px'; } // bar height 16px..80px (max = 0.8x the original 100px peak)
+        function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; const t = Math.max(0, Math.min(1, level)); bar.style.height = Math.round((20 + t * 80) * 0.5) + 'px'; } // bar height 10px..50px (max = 0.5x the original 100px peak)
         function startVisualizer() {
             if (viz.running) return;
             viz.running = true; viz.levels = [0, 0, 0, 0, 0]; viz.peak = [1, 1, 1, 1, 1];
