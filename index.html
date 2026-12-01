@@ -399,6 +399,8 @@
             if (listenInterval) { clearInterval(listenInterval); listenInterval = null; }
             const el = document.getElementById('elapsed'); if (el) el.style.display = 'none';
         }
+        // Reset the elapsed counter to 0 without touching the interval (called when a new station's stream starts)
+        function resetListenTimer() { listenSeconds = 0; renderElapsed(); }
 
         // ---- Playback state (driven by audio-element events) ----
         function setPlayState(playing) {
@@ -457,7 +459,7 @@
             updateMediaSession(station);
             audioEl.src = station.stream_url;
             audioEl.load();
-            if (autoplay) doPlay(station);
+            if (autoplay) { resetListenTimer(); doPlay(station); }
         }
         function selectStationById(id, opts) { const st = getStations().find(function (s) { return s.id === id; }); if (st) selectStation(st, opts); }
 
