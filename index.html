@@ -183,7 +183,7 @@
                 <textarea id="paste-desc" class="field mt-2 h-20 resize-none font-mono text-[11px]" placeholder="v:1&#10;# id | name | stream_url | genre | image_url | tags&#10;my-station | Name | https://… | … | … | none"></textarea>
                 <button id="paste-import-btn" onclick="importPasted()" class="w-full mt-2 py-2 bg-white/10 text-gray-200 rounded-lg text-xs font-bold hover:bg-white/20 transition">Import Pasted</button>
             </div>
-            <p class="text-[9px] text-gray-600 leading-relaxed mb-3">Create an unlisted YouTube playlist named "OnlineRadioPlayer) my list" and paste your stations into its description (format §7). Each description fits ~40+ stations.</p>
+            <p class="text-[9px] text-gray-600 leading-relaxed mb-3">Create an unlisted YouTube playlist named "OnlineRadioPlayer) my list" and paste your stations into its description (format §7). <span class="text-gray-500">Only id, name and stream_url are required — genre, image_url and tags are optional (trailing); an empty/omitted image uses the default cover.</span> Each description fits ~40+ stations.</p>
             <button id="pl-done-btn" onclick="closePlaylistsModal()" class="w-full py-2.5 bg-cyan-500/20 text-cyan-400 rounded-lg text-xs font-bold hover:bg-cyan-500/30 transition">Done</button>
         </div>
     </div>
@@ -880,7 +880,7 @@
             const stations = [];
             for (let i = 2; i < lines.length; i++) {
                 const cols = lines[i].split('|').map(function (c) { return c.trim(); });
-                if (cols.length < 5) return { valid: false, error: 'row needs at least 5 columns: ' + lines[i] };
+                if (cols.length < 3) return { valid: false, error: 'row needs at least 3 columns (id | name | stream_url): ' + lines[i] };
                 const id = cols[0], name = cols[1], stream = cols[2], genre = cols[3], image = cols[4];
                 let tags = cols[5] || ''; if (tags === 'none') tags = '';
                 if (!id || !name || !stream) return { valid: false, error: 'missing required field in row: ' + lines[i] };

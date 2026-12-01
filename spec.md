@@ -263,7 +263,8 @@ v:1
 4. Data rows: split on `|` → trim every field. **Values must never contain `|`.**
 5. Columns (by position, order fixed): `id`, `name`, `stream_url`, `genre`, `image_url`, `tags`.
    - Required minimum: `id`, `name`, `stream_url` (3 columns).
-   - `genre`, `image_url` optional (missing → `""`).
+   - `genre` optional (missing → `""`).
+   - `image_url` optional; missing/empty → default cover `res/speaker1.png` (also the render-time `onerror` fallback when an image can't load).
    - `tags` optional, comma-separated; `"none"` and `""` normalize to `[]`.
 6. Validation: `stream_url` must start with `http://` or `https://`; `id` non-empty, kebab-case-friendly (lowercase letters, digits, `-`, `_`).
 7. **Auto-fix heuristics (count and report):**
