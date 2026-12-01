@@ -10,7 +10,7 @@
 | **Hosting (GitHub Pages)** | https://jnrobox.github.io/onlineradioplayer/ |
 | **Design-language reference (sibling app)** | https://jnrobox.github.io/radio-youtube/ |
 | **Data backend for import** | YouTube — user's own **unlisted** playlists, name prefix `OnlineRadioPlayer)` |
-| **Spec version / date** | v1.1 draft — 2026-11-27 (rev: no stations.json; PLAYLISTS picker; DEFAULT star) |
+| **Spec version / date** | v1.2 draft — 2026-12-01 (rev: no stations.json; PLAYLISTS picker; DEFAULT star; **boot with last station**, default is the fallback) |
 
 ## 1. Overview
 
@@ -96,7 +96,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 
 ### 3.6 Platform quirks
 - **iOS:** programmatic volume ignored → hide the volume row (sibling does this).
-- **Autoplay policy:** starting the DEFAULT station on page load may be blocked (`NotAllowedError`) → show "Press Play to resume …" info, NOT an error.
+- **Autoplay policy:** starting the boot station (last played, or the default fallback) on page load may be blocked (`NotAllowedError`) → show "Press Play to resume …" info, NOT an error.
 
 ### 3.7 STATIONS list — row anatomy & interactions
 
@@ -153,7 +153,8 @@ const FALLBACK_STATION = {
 | Key | Type | Meaning |
 |---|---|---|
 | `orp_stations` | array of station objects | **The station list in display/navigation order.** Entry: `{id, name, stream_url, genre, image_url, tags[], auto?}`. `auto:true` is set on entries created by YouTube import. |
-| `orp_default_id` | string (id) or absent | The user-starred **DEFAULT station** (§4.4). Absent → fallback is default. |
+| `orp_default_id` | string (id) or absent | The user-starred **DEFAULT station** (§4.4). Boot fallback when there is no last station. |
+| `orp_last_station` | string (id) or absent | The **last selected station** (§4.3) — written on every `selectStation()`; on boot it boots in place of the default (if present in the list). |
 | `orp_hidden` | array of ids | Ids the user deleted after import — never resurrected by re-import (§4.5). |
 | `orp_volume` | number 0–1 | Persisted volume. |
 | `orp_sync_time` | epoch ms | Last successful YouTube import (shown in PLAYLISTS modal). |
@@ -164,11 +165,14 @@ const FALLBACK_STATION = {
 boot():
   1. list = JSON.parse(localStorage.orp_stations)
      if list is missing, empty or corrupt → list = [ FALLBACK_STATION ]; save orp_stations
-  2. defaultId = localStorage.orp_default_id
-     station = list.find(id === defaultId) || list[0]      // list is never empty here
-  3. render everything; select that station; attempt play() with autoplay-grace (§3.6)
+  2. lastId    = localStorage.orp_last_station
+     defaultId = localStorage.orp_default_id
+     station = list.find(id === lastId)                       // ① last played wins
+               || list.find(id === defaultId) || list[0]      // ② starred default  ③ first
+  3. render everything; select that station (records orp_last_station); attempt play() with autoplay-grace (§3.6)
 ```
 
+- **Last station wins:** `orp_last_station` is written on every `selectStation()`. On boot it takes precedence over the starred DEFAULT; the DEFAULT (or fallback, or first) is used only when there is no last station (or it was deleted).
 - The fallback is **logically overwritten** by the star: once `orp_default_id` points at another station, the fallback is used only as an ordinary list entry (it may even be deleted by the user like any other).
 - If the user deletes every station, boot reseeds the fallback (the app is never empty).
 
@@ -176,7 +180,7 @@ boot():
 
 - Tapping a row's ★ sets that station as DEFAULT: `orp_default_id = id`, toast "Default station: <name>."
 - Exactly **one** filled star at a time; moving the star is the only action (no un-starring).
-- **Boot always restores the DEFAULT** (or fallback) — this replaces any "last played" restore mechanism (deliberate: v1.1 removed "last station" restore in favour of the explicit default).
+- **Boot precedence:** the **last station** (`orp_last_station`, §4.3) boots first; the DEFAULT (or fallback) is used only when there is no last station. (v1.2 reintroduced "last station" restore, superseding the v1.1 default-only boot.) The ★ DEFAULT still sets the boot *fallback* and the "Reset to default" target.
 
 ### 4.5 List mutations
 
@@ -191,9 +195,9 @@ boot():
 1. One hidden `<audio id="audio-player" crossOrigin="anonymous" preload="none">`.
 2. Station click / prev / next / shuffle → stop current, set `src`, `load()`, `play()`.
 3. `play()` promise rejected:
-   - `NotAllowedError` during page-load DEFAULT restore → info status "Press Play to resume …" (§3.6);
+   - `NotAllowedError` during page-load boot (last/default station) → info status "Press Play to resume …" (§3.6);
    - other errors → error status "Failed to play … The link may be broken."
-4. Persist `orp_volume` on every change (restore immediately on boot). **There is no "last played" persistence** — the DEFAULT station (§4.4) is what boots.
+4. Persist `orp_volume` on every change (restore immediately on boot). `orp_last_station` is persisted on every `selectStation()` and restored on boot (§4.3); the DEFAULT (§4.4) is the boot fallback.
 5. **Media Session API** updated with station name, track title, artwork → OS/lock-screen controls.
 6. NO seek bar for live streams: the "elapsed" panel shows a mono listen-time counter (mm:ss since playback start) and an indeterminate pulse bar instead of position.
 
@@ -321,7 +325,8 @@ Runs §8 once against the entered URL and reports: `✓ works + shows track info
 - [ ] `index.html` loads at https://jnrobox.github.io/onlineradioplayer/ ; inline JS passes `node --check`; **no `stations.json` fetch anywhere** (the file does not exist).
 - [ ] **First run** (fresh browser profile / cleared storage): exactly ONE station in the list — "1.FM - Costa Del Mar Chillout" with image + genre; it is selected; autoplay handled gracefully (§3.6).
 - [ ] Play/stop, prev/next, shuffle across the list; volume persists (`orp_volume`).
-- [ ] **DEFAULT star:** star another station → reload → that station boots (not the fallback); exactly one filled star; `orp_default_id` saved.
+- [ ] **Last-station boot:** play a station (or use next/prev), then reload → **that last station boots** (not the fallback); `orp_last_station` saved and the row is highlighted.
+- [ ] **DEFAULT star (fallback):** with no last station set, star another station → reload → that station boots; exactly one filled star; `orp_default_id` saved. (DEFAULT is the boot fallback; the last station takes precedence when present.)
 - [ ] **Remove:** ✕ removes with 5 s UNDO; removing an imported station records `orp_hidden`; re-import of the same playlist does NOT resurrect it; removing the last remaining station is refused.
 - [ ] **PLAYLISTS:** read-only consent only; picker lists ALL `OnlineRadioPlayer)`-prefixed playlists; importing the test playlist `PLQB0RUCGi_0k` results in exactly ONE `1fm-costa-del-mar` entry in the list (same id as fallback → refresh path, no duplicates).
 - [ ] Import summary shows counts: `Imported: N stations (u updated, s skipped, h hidden)`.
