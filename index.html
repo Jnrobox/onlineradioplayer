@@ -769,45 +769,76 @@
             else { stopPlayback(); }
         }
 
-        // ---- YouTube playlist import (GSI google.accounts.id token, youtube.readonly) ----
+        // ---- YouTube playlist import (GSI OAuth2 token, youtube.readonly) ----
+        // NOTE: google.accounts.id.initialize()/getToken() is the WRONG API for scoped tokens —
+        // google.accounts.id.getToken does not exist (-> "getToken is not a function"). The
+        // correct GSI flow is the OAuth2 token client: google.accounts.oauth2.initTokenClient(...)
+        // then .requestAccessToken(), reading resp.access_token in the callback (same as the
+        // working radio-youtube sibling app).
         function initGsi() {
-            if (window.google && window.google.accounts && window.google.accounts.id) { setupGsi(); return; }
-            if (window.__orpGsiLoading) return;
+            if (window.google && window.google.accounts && window.google.accounts.oauth2) return true;
+            if (window.__orpGsiLoading) return false;
             window.__orpGsiLoading = true;
-            window.gsiCallback = function () { setupGsi(); };
             const s = document.createElement('script');
             s.src = 'https://accounts.google.com/gsi/client';
             s.async = true; s.defer = true;
-            s.onload = function () { if (window.google && window.google.accounts && window.google.accounts.id) setupGsi(); };
             document.head.appendChild(s);
             console.log('[Sync] GSI client injected');
+            return false;
         }
-        function setupGsi() {
-            try {
-                if (window.google && window.google.accounts && window.google.accounts.id) { window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, auto_select: false, itp: true }); console.log('[Sync] GSI initialized'); }
-            } catch (e) { console.log('[Sync] GSI init failed:', (e && e.message) || e); }
-        }
-        function getToken() { return (window.google && window.google.accounts && window.google.accounts.id) ? window.google.accounts.id.getToken() : null; }
-
-        async function fetchPlaylists() {
+        function startSync(retries) {
             const statusEl = document.getElementById('pl-status');
             const picker = document.getElementById('pl-picker');
-            statusEl.textContent = 'Fetching…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
+            if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.indexOf('YOUR_') !== -1) { statusEl.textContent = 'No Google Client ID configured — paste the description instead.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-amber-400'; picker.innerHTML = ''; console.log('[Sync] no client_id — use paste import'); return; }
+            if (!initGsi()) {
+                retries = retries || 0;
+                if (retries >= 20) { statusEl.textContent = 'Google sign-in is still loading — refresh the page and try again.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
+                statusEl.textContent = 'Google sign-in is loading…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
+                setTimeout(function () { startSync(retries + 1); }, 500);
+                return;
+            }
+            statusEl.textContent = 'Waiting for Google sign-in…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
+            picker.innerHTML = '<div class="text-center text-[11px] text-gray-500 py-4">Signing in…</div>';
+            let settled = false;
+            const tokenClient = window.google.accounts.oauth2.initTokenClient({
+                client_id: GOOGLE_CLIENT_ID,
+                scope: GOOGLE_API_SCOPE,
+                callback: function (resp) {
+                    if (resp.error) { console.log('[Sync] sign-in failed:', resp.error); if (!settled) { settled = true; statusEl.textContent = 'Sign-in failed: ' + ((resp.error && (resp.error.description || resp.error.message)) || resp.error); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; } return; }
+                    if (!resp.access_token) { if (!settled) { settled = true; statusEl.textContent = 'Sign-in failed: no access token returned'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; } return; }
+                    if (settled) return; settled = true;
+                    fetchPlaylistsWithToken(resp.access_token);
+                }
+            });
+            tokenClient.requestAccessToken();
+        }
+
+        async function fetchPlaylistsWithToken(accessToken) {
+            const statusEl = document.getElementById('pl-status');
+            const picker = document.getElementById('pl-picker');
+            statusEl.textContent = 'Fetching your playlists…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
             picker.innerHTML = '<div class="text-center text-[11px] text-gray-500 py-4">Loading…</div>';
             try {
-                if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.indexOf('YOUR_') !== -1) { statusEl.textContent = 'No Google Client ID configured — paste the description instead.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-amber-400'; picker.innerHTML = ''; console.log('[Sync] no client_id — use paste import'); return; }
-                const token = await getToken();
-                const auth = token ? 'Bearer ' + token : '';
-                const res = await fetch('https://www.googleapis.com/youtube/v3/playlists?part=snippet&maxResults=100', { headers: { 'Authorization': auth } });
-                if (res.status === 401 || res.status === 403) { statusEl.textContent = 'YouTube auth failed (HTTP ' + res.status + ') — check scopes / paste the description instead.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
-                const data = await res.json();
-                if (data.error) { statusEl.textContent = 'YouTube API error: ' + data.error.message; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
-                const all = (data.items || []).filter(function (p) { return p.snippet && p.snippet.title.indexOf(PLAYLIST_PREFIX) === 0; });
-                if (!playlistCache.length) playlistCache = all; else { all.forEach(function (p) { const i = playlistCache.findIndex(function (x) { return x.id === p.id; }); if (i >= 0) playlistCache[i] = p; else playlistCache.push(p); }); }
+                const auth = 'Bearer ' + accessToken;
+                const all = [];
+                let pageToken = null;
+                do {
+                    let url = 'https://www.googleapis.com/youtube/v3/playlists?part=snippet&mine=true&maxResults=50';
+                    if (pageToken) url += '&pageToken=' + encodeURIComponent(pageToken);
+                    const res = await fetch(url, { headers: { 'Authorization': auth } });
+                    if (res.status === 401 || res.status === 403) { statusEl.textContent = 'YouTube auth failed (HTTP ' + res.status + ') — check scopes / paste the description instead.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
+                    const data = await res.json();
+                    if (data.error) { statusEl.textContent = 'YouTube API error: ' + data.error.message; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
+                    // Normalize API item -> {id,title,description} (YouTube nests them under .snippet)
+                    (data.items || []).forEach(function (it) { const sn = it.snippet || {}; all.push({ id: it.id, title: sn.title || '', description: sn.description || '' }); });
+                    pageToken = data.nextPageToken || null;
+                } while (pageToken);
+                const matches = all.filter(function (p) { return p.title.trim().indexOf(PLAYLIST_PREFIX) === 0; });
+                if (!playlistCache.length) playlistCache = matches; else { matches.forEach(function (p) { const i = playlistCache.findIndex(function (x) { return x.id === p.id; }); if (i >= 0) playlistCache[i] = p; else playlistCache.push(p); }); }
                 renderPlaylists();
-                statusEl.textContent = playlistCache.length + ' playlist(s) match "' + PLAYLIST_PREFIX + '"';
+                statusEl.textContent = playlistCache.length + ' playlist(s) match "' + PLAYLIST_PREFIX + '" (of ' + all.length + ' total)';
                 statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-gray-500';
-                const ls = document.getElementById('last-sync'); if (ls && ls.querySelector('span')) ls.querySelector('span').textContent = new Date().toLocaleString();
+                const ls = document.getElementById('last-sync'); if (ls) ls.textContent = new Date().toLocaleString();
                 console.log('[Sync] playlists fetched:', playlistCache.length);
             } catch (e) { statusEl.textContent = 'Error fetching playlists: ' + ((e && e.message) || e); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; console.log('[Sync] fetch failed:', (e && e.message) || e); }
         }
@@ -879,7 +910,7 @@
             document.getElementById('paste-desc').value = '';
             showToast('Imported ' + parsed.stations.length + ' station(s)', { type: 'success' });
         }
-        function openPlaylistsModal() { document.getElementById('playlists-modal').classList.remove('hidden'); fetchPlaylists(); }
+        function openPlaylistsModal() { document.getElementById('playlists-modal').classList.remove('hidden'); startSync(); }
         function closePlaylistsModal() { document.getElementById('playlists-modal').classList.add('hidden'); }
 
 
