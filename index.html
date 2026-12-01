@@ -215,6 +215,12 @@
             image_url: "https://ie.radio.net/300/costadelmar.png?version=7ca58433d02bcd777d68793546345464",
             tags: []
         };
+        // Default cover art: used for imported stations whose image is empty/none, and as the onerror fallback when an image can't load.
+        const DEFAULT_COVER = 'res/speaker1.png';
+        function defaultIfMissing(url) {
+            const u = (url || '').trim();
+            return (!u || /^(none|null|undefined|nan)$/i.test(u)) ? DEFAULT_COVER : u;
+        }
 
         // ---- Runtime state ----
         const audioEl = document.getElementById('audio-player');
@@ -283,7 +289,7 @@
                 row.className = 'station-item cursor-pointer p-2 pr-3 rounded-xl text-xs text-gray-400 hover:bg-white/5 transition flex items-center space-x-3 border border-transparent' + (active ? ' active' : '');
                 row.dataset.id = st.id;
                 const img = st.image_url ?
-                    `<img src="${escapeHtml(st.image_url)}" class="w-9 h-9 object-cover rounded-lg border border-white/10 flex-shrink-0" alt="">` :
+                    `<img src="${escapeHtml(st.image_url)}" onerror="this.onerror=null;this.src='${DEFAULT_COVER}'" class="w-9 h-9 object-cover rounded-lg border border-white/10 flex-shrink-0" alt="">` :
                     `<div class="w-9 h-9 rounded-lg bg-white/10 flex-shrink-0 flex items-center justify-center"><svg width="16" height="16" fill="#94a3b8" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div>`;
                 row.innerHTML = `
                     ${img}
@@ -879,7 +885,7 @@
                 let tags = cols[5] || ''; if (tags === 'none') tags = '';
                 if (!id || !name || !stream) return { valid: false, error: 'missing required field in row: ' + lines[i] };
                 if (!/^https?:\/\//i.test(stream)) return { valid: false, error: 'stream_url must be http(s): ' + stream };
-                stations.push({ id: id, name: name, stream_url: stream, genre: genre || '', image_url: image || '', tags: tags ? tags.split(',').map(function (t) { return t.trim(); }).filter(Boolean) : [] });
+                stations.push({ id: id, name: name, stream_url: stream, genre: genre || '', image_url: defaultIfMissing(image), tags: tags ? tags.split(',').map(function (t) { return t.trim(); }).filter(Boolean) : [] });
             }
             if (!stations.length) return { valid: false, error: 'no station rows found' };
             return { valid: true, stations: stations };
