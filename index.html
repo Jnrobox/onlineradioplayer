@@ -369,10 +369,17 @@
         }
 
         // ---- Volume (persisted, hidden on iOS) ----
+        // Progressive (non-linear) volume curve — same as jnrobox.github.io/radio-youtube.
+        // slider 0-30% -> 0-10.4% volume (fine adjustment in the quiet range);
+        // slider 30-100% -> 10.4-100% volume. sliderVal is 0.0-1.0, returns 0.0-1.0.
+        function calculateVolume(sliderVal) {
+            if (sliderVal <= 0.30) return 1.1538 * Math.pow(sliderVal, 2);
+            return (1.2802 * sliderVal) - 0.2802;
+        }
         function applyVolume(v) {
-            v = Math.min(1, Math.max(0, Number(v) || 0));
-            audioEl.volume = v;
-            lsSet('orp_volume', String(v));
+            v = Math.min(1, Math.max(0, Number(v) || 0));   // v = slider position (0-1)
+            audioEl.volume = calculateVolume(v);            // progressive curve -> actual volume
+            lsSet('orp_volume', String(v));                 // store slider position (0-1)
             const slider = document.getElementById('volume-slider');
             if (slider) slider.value = Math.round(v * 100);
         }
