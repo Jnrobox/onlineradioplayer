@@ -459,7 +459,7 @@
             updateMediaSession(station);
             audioEl.src = station.stream_url;
             audioEl.load();
-            if (autoplay) { resetListenTimer(); doPlay(station); }
+            if (autoplay) { resetListenTimer(); startIcyPolling(station.stream_url); doPlay(station); }
         }
         function selectStationById(id, opts) { const st = getStations().find(function (s) { return s.id === id; }); if (st) selectStation(st, opts); }
 
@@ -514,6 +514,7 @@
         }
         function stopIcyPolling() { if (ICY.timer) { clearInterval(ICY.timer); ICY.timer = null; } }
         function startIcyPolling(streamUrl) {
+            if (ICY.timer && ICY.streamUrl === streamUrl) return; // already polling this stream — skip redundant restart
             stopIcyPolling();
             ICY.metaint = 0; ICY.buffer = ''; ICY.strikes = 0; ICY.lastTitle = null; ICY.fetching = false;
             ICY.streamUrl = streamUrl;
