@@ -581,9 +581,16 @@
             if (!viz.analyser) return null;
             const data = new Uint8Array(viz.analyser.frequencyBinCount);
             viz.analyser.getByteFrequencyData(data);
-            const n = data.length, out = [];
+            const binCount = viz.analyser.frequencyBinCount;
+            const sr = (viz.ctx && viz.ctx.sampleRate) || 44100;
+            const binHz = sr / (binCount * 2);                          // Hz per bin
+            // Log-spaced edges (Hz) over the range music/radio actually occupies (not out to Nyquist),
+            // so the top band sits in ~4–11 kHz (bright/air content) instead of 17–22 kHz (usually silent).
+            const edges = [40, 150, 450, 1200, 4000, 11000];
+            const out = [];
             for (let i = 0; i < 5; i++) {
-                const lo = Math.floor(n * i / 5), hi = Math.max(lo + 1, Math.floor(n * (i + 1) / 5));
+                const lo = Math.max(0, Math.floor(edges[i] / binHz));
+                const hi = Math.min(binCount, Math.max(lo + 1, Math.ceil(edges[i + 1] / binHz)));
                 let sum = 0, c = 0; for (let j = lo; j < hi; j++) { sum += data[j]; c++; }
                 const raw = (c ? sum / c : 0) / 255;                    // 0..1 energy for this band
                 const peak = Math.max(raw, viz.peak[i] * 0.99, 0.04);  // slowly-decaying per-band peak (auto-gain ref)
