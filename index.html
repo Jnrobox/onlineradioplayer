@@ -231,6 +231,8 @@
         function saveStations(list) { lsSet('orp_stations', JSON.stringify(list)); }
         function getDefaultId() { return lsGet('orp_default_id'); }
         function setDefaultId(id) { id ? lsSet('orp_default_id', id) : lsDel('orp_default_id'); }
+        function getLastStationId() { return lsGet('orp_last_station'); }
+        function setLastStationId(id) { id ? lsSet('orp_last_station', id) : lsDel('orp_last_station'); }
         function getHidden() { try { const v = JSON.parse(lsGet('orp_hidden')); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
         function saveHidden(arr) { lsSet('orp_hidden', JSON.stringify(arr)); }
         function getVolume() { const v = parseFloat(lsGet('orp_volume')); return (isNaN(v) || v < 0 || v > 1) ? 0.7 : v; }
@@ -454,6 +456,7 @@
             audioEl.pause();
             resetIcy();
             currentStationId = station.id;
+            setLastStationId(station.id);
             renderStationList();
             renderNowPlayingDefault(station);
             updateMediaSession(station);
@@ -943,9 +946,12 @@
             renderStationList();
             bindEvents();
             initGsi();
-            const defId = effectiveDefaultId();
-            const defStation = getStations().find(function (s) { return s.id === defId; });
-            if (defStation) { console.log('[Init] booting with:', defStation.id); selectStation(defStation, { autoplay: true }); }
+            const list = getStations();
+            const lastId = getLastStationId();
+            const lastStation = lastId ? list.find(function (s) { return s.id === lastId; }) : null;
+            const defStation = list.find(function (s) { return s.id === effectiveDefaultId(); });
+            const bootStation = lastStation || defStation;
+            if (bootStation) { console.log('[Init] booting with:', bootStation.id, lastStation ? '(last station)' : '(default)'); selectStation(bootStation, { autoplay: true }); }
             console.log('[Init] ready.');
         }
         if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
