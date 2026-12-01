@@ -54,9 +54,12 @@
                 <div class="bar bg-purple-500" style="height:8px"></div>
                 <div class="bar bg-pink-500" style="height:8px"></div>
             </div>
-            <!-- Micro-labels row: app name + LIVE status -->
-            <div class="flex items-center justify-center gap-2 mb-2">
+            <!-- Line 1: app name -->
+            <div class="flex items-center justify-center mb-1">
                 <span class="micro-label">Online Radio Player</span>
+            </div>
+            <!-- Line 2: status — "● LIVE 00:00" while playing, "● STOPPED" otherwise -->
+            <div class="flex items-center justify-center gap-2 mb-2">
                 <span id="live-dot" class="w-1.5 h-1.5 rounded-full bg-gray-600"></span>
                 <span id="live-label" class="text-[10px] font-bold tracking-[0.2em] uppercase text-gray-500">Stopped</span>
                 <span id="elapsed" class="text-[10px] font-mono text-cyan-400" style="display:none">00:00</span>
