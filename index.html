@@ -685,25 +685,29 @@
         function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; const t = Math.max(0, Math.min(1, level)); bar.style.height = Math.round((20 + t * 80) * 0.5) + 'px'; } // bar height 10px..50px (max = 0.5x the original 100px peak)
         function startVisualizer() {
             if (viz.running) return;
-            viz.running = true; viz.levels = [0, 0, 0, 0, 0];
+            viz.running = true; viz.levels = [0, 0, 0, 0, 0]; viz.fallbackT = 0;
             attachAnalyser();
-            if (viz.analyser && viz.ctx.state === 'suspended') { viz.ctx.resume().catch(function () {}); }
-            if (viz.analyser) {
-                (function animate() {
-                    if (!viz.running) return;
-                    const bands = getBands();
-                    for (let i = 0; i < 5; i++) { const target = bands ? bands[i] : 0; viz.levels[i] = viz.levels[i] * 0.5 + target * 0.5; setBar(i, viz.levels[i]); }
-                    viz.rafId = requestAnimationFrame(animate);
-                })();
-            } else {
-                let t = 0;
-                viz.fallbackInterval = setInterval(function () {
-                    if (!viz.running) return;
-                    for (let i = 0; i < 5; i++) setBar(i, 0.3 + 0.5 * Math.abs(Math.sin(t + i * 0.9)));
-                    t += 0.15;
-                }, 120);
-            }
-            console.log('[Init] visualizer started', viz.analyser ? '(real audio analysis)' : '(CSS fallback)');
+            if (viz.analyser && viz.ctx.state === 'suspended') { try { viz.ctx.resume().catch(function () {}); } catch (e) {} }
+
+            // One driver for both modes. Prefer the real analyser while it is actually feeding data;
+            // otherwise fall back to an animated sine wave so the bars ALWAYS move. iOS/WebKit can keep
+            // the AudioContext suspended (analyser -> all zeros) AND throttle/pause requestAnimationFrame,
+            // which is what left the bars frozen on iPhone. setInterval keeps firing reliably there.
+            var tick = function () {
+                if (!viz.running) return;
+                var bands = null; try { bands = getBands(); } catch (e) { bands = null; }
+                var live = bands && bands.some(function (v) { return v > 0.02; });
+                var targets = bands;
+                if (!live) {
+                    viz.fallbackT += 0.18;
+                    targets = [0, 0, 0, 0, 0];
+                    for (var i = 0; i < 5; i++) targets[i] = 0.32 + 0.5 * Math.abs(Math.sin(viz.fallbackT + i * 0.9));
+                }
+                for (var k = 0; k < 5; k++) { viz.levels[k] = viz.levels[k] * 0.5 + targets[k] * 0.5; setBar(k, viz.levels[k]); }
+            };
+            // ~66ms + the CSS `transition: height .15s` gives smooth motion; not dependent on rAF.
+            viz.fallbackInterval = setInterval(tick, 66);
+            console.log('[Init] visualizer started (analyser=' + (!!viz.analyser) + ', driver=setInterval, hybrid-fallback)');
         }
         function stopVisualizer() {
             if (!viz.running) return;
