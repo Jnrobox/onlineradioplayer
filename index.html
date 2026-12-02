@@ -780,9 +780,38 @@
         }
         function resetToDefault() {
             const defId = effectiveDefaultId();
-            const st = getStations().find(function (s) { return s.id === defId; });
-            if (st) { selectStation(st, { autoplay: true }); showToast('Reset to ' + st.name, { type: 'success' }); }
-            else { stopPlayback(); }
+            const list = getStations();
+            const st = list.find(function (s) { return s.id === defId; });
+            if (!st) { stopPlayback(); showToast('No default station to reset to', { type: 'info' }); return; }
+            // Stations to drop: everything except the default/fallback station
+            const removed = list.filter(function (s) { return s.id !== st.id; });
+            if (removed.length > 0 && !window.confirm('Keep only "' + st.name + '" and remove the other ' + removed.length + ' station(s)?\nYou can UNDO from the toast.')) return;
+            if (removed.length > 0) {
+                // Soft-remove (persist to orp_hidden) so the batch can be restored
+                const hidden = getHidden();
+                removed.forEach(function (r) { if (!hidden.some(function (h) { return h.id === r.id; })) hidden.push(r); });
+                saveHidden(hidden);
+            }
+            // Keep ONLY the default/fallback station and make it the canonical default
+            saveStations([st]);
+            setDefaultId(st.id);
+            selectStation(st, { autoplay: true });   // selects, autoplays, and re-renders the (now single) list
+            if (removed.length > 0) {
+                showToast('Reset to "' + st.name + '" - removed ' + removed.length + ' station(s)', {
+                    type: 'success',
+                    action: 'UNDO',
+                    onAction: function () {
+                        const cur = getStations();
+                        removed.forEach(function (r) { if (!cur.some(function (s) { return s.id === r.id; })) cur.push(r); });
+                        saveStations(cur);
+                        saveHidden(getHidden().filter(function (h) { return !removed.some(function (r) { return r.id === h.id; }); }));
+                        renderStationList();
+                        showToast('Restored ' + removed.length + ' station(s)', { type: 'success' });
+                    }
+                });
+            } else {
+                showToast('Reset to ' + st.name, { type: 'success' });
+            }
         }
 
         // ---- YouTube playlist import (GSI OAuth2 token, youtube.readonly) ----
