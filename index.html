@@ -4,7 +4,7 @@
     <script>
         // For local debug use: python3 -m http.server 8000 (http://localhost:8000)
         const AppTitleStr = "Online Radio Player";
-        const AppVersionStr = "20261201";
+        const AppVersionStr = "20261202";
         console.log(AppTitleStr + " ver. " + AppVersionStr);
         document.title = AppTitleStr;
     </script>
@@ -47,10 +47,10 @@
     <!-- Hidden live-stream audio player -->
     <audio id="audio-player" crossOrigin="anonymous" preload="none"></audio>
 
-    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 aspect-[1/2] max-h-[640px] md:max-h-[768px] shadow-2xl border border-white/10 flex flex-col">
+    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 aspect-[1/2] max-h-[640px] md:max-h-[750px] shadow-2xl border border-white/10 flex flex-col">
         <!-- Visualizer -->
         <div class="text-center">
-            <div id="visualizer" class="flex justify-center items-end space-x-1 h-14 mb-5">
+            <div id="visualizer" class="flex justify-center items-end space-x-1 h-10 mb-5">
                 <div class="bar bg-cyan-500" style="height:8px"></div>
                 <div class="bar bg-blue-500" style="height:8px"></div>
                 <div class="bar bg-indigo-500" style="height:8px"></div>
@@ -59,7 +59,8 @@
             </div>
             <!-- Line 1: app name -->
             <div class="flex items-center justify-center mb-2">
-                <span class="micro-label">Online Radio Player</span>
+                <span id="app-label" class="micro-label"></span>
+                <script> document.getElementById("app-label").textContent = document.title; </script>
             </div>
             <!-- Line 2: status — "● LIVE 00:00" while playing, "● STOPPED" otherwise -->
             <div class="flex items-center justify-center gap-2 mb-4">
