@@ -62,7 +62,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 ┌──────────────────────────────┐
 │   ▁▄█▆▂  visualizer (§3.4)   │
 │   ONLINE RADIO PLAYER  · LIVE│  micro-labels row; LIVE dot while streaming
-│  ♪ marquee — track title ───→│  ICY StreamTitle; sub-line: artist
+│  ♪ marquee — station - artist - track→│  station name + ICY StreamTitle
 │  elapsed 12:34               │  listening timer (mono); no duration for live
 │  [⇄] [|◀] [ ⏵/⏹ ] [▶|] [🗑]  │  shuffle (5 modes, badge) · prev-station · play/stop · next-station · reset
 │  🔈 ───────●────────────     │  volume row (hidden on iOS)
@@ -81,8 +81,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 - **PLAYLISTS** label opens the YouTube playlist picker/import modal (§3.8).
 
 ### 3.3 Track info area
-- Title = ICY `StreamTitle` (marquee). Split rule: one `" - "` split → artist / track; no separator → whole string is track, artist line shows station name.
-- No metadata for the station → "Now playing info not available".
+- Single marquee line = **`station - artist - track`** when the ICY `StreamTitle` has a `" - "` split (artist / track); **`station - track`** when it has no split; just the **station name** when there is no metadata. The line always leads with the current station's name.
 - Small pulsing **LIVE dot** + `LIVE` micro-label while streaming; `STOPPED` when idle.
 
 ### 3.4 Visualizer
@@ -340,7 +339,7 @@ Runs §8 once against the entered URL and reports: `✓ works + shows track info
 - [ ] **PLAYLISTS:** read-only consent only; picker lists ALL `OnlineRadioPlayer)`-prefixed playlists; importing the test playlist `PLQB0RUCGi_0k` results in exactly ONE `1fm-costa-del-mar` entry in the list (same id as fallback → refresh path, no duplicates).
 - [ ] Import summary shows counts: `Imported: N stations (u updated, s skipped, h hidden)`.
 - [ ] **Paste-import** of the same description text works with NO network; identical merge results.
-- [ ] **Now-playing:** live `StreamTitle` appears for the fallback (1.FM) station within ~1 s of playback; a non-ICY/CORS station shows "Now playing info not available" and polling stops after 2 strikes.
+- [ ] **Now-playing:** the line shows `station - artist - track` for the fallback (1.FM) station within ~1 s of playback (station name leads); a non-ICY/CORS station shows just the station name and polling stops after 2 strikes.
 - [ ] Visualizer real data for CORS-open streams; decorative for tainted ones.
 - [ ] Edit sheet: saves field changes; reorder persists across reloads; id uniqueness enforced; TEST STREAM shows all three verdict states.
 - [ ] `localStorage` audit: zero `radio_*` writes; only `orp_`-prefixed keys; sibling app at /radio-youtube unaffected after a full session.

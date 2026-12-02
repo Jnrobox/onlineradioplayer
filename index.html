@@ -68,7 +68,7 @@
                 <span id="live-label" class="text-[10px] font-bold tracking-[0.2em] uppercase text-gray-500">Stopped</span>
                 <span id="elapsed" class="text-[10px] font-mono text-cyan-400" style="display:none">00:00</span>
             </div>
-            <!-- Track info: single line "artist - track"; scrolls right→left only when it overflows -->
+            <!-- Track info: single line "station - artist - track" (just the station name when there is no metadata); scrolls right→left only when it overflows -->
             <div class="h-6 marquee-container mb-5">
                 <p id="track-title" class="text-base font-bold text-white tracking-tight">Online Radio Player</p>
             </div>
@@ -369,7 +369,11 @@
             let track, artist;
             if (parts.length >= 2) { artist = parts[0].trim(); track = parts.slice(1).join(' - ').trim(); }
             else { track = (streamTitle || '').trim(); artist = ''; }
-            const line = (artist && track) ? (artist + ' - ' + track) : (track || (streamTitle || ''));
+            const stationName = (function () { const st = getCurrentStation(); return (st && st.name) ? String(st.name) : ''; })();
+            let line;
+            if (artist && track) line = (stationName ? stationName + ' - ' : '') + artist + ' - ' + track;
+            else if (track) line = (stationName ? stationName + ' - ' : '') + track;
+            else line = stationName || (streamTitle || '');
             setNowPlaying(line);
             if ('mediaSession' in navigator && navigator.mediaSession.metadata) {
                 try { navigator.mediaSession.metadata.title = track || streamTitle; navigator.mediaSession.metadata.artist = artist || ''; } catch (e) {}
@@ -377,7 +381,7 @@
             console.log('[NowPlaying] StreamTitle:', streamTitle, '=> line:', line);
         }
         function renderNowPlayingDefault(station) { setNowPlaying(station.name); }
-        function showNowPlayingUnavailable() { setNowPlaying('Now playing info not available'); }
+        function showNowPlayingUnavailable() { const st = getCurrentStation(); setNowPlaying((st && st.name) ? st.name : 'Now playing info not available'); }
 
         // ---- LIVE status ----
         function updateLiveStatus(playing) {
