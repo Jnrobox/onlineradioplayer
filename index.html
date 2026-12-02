@@ -76,8 +76,9 @@
 
         <!-- Transport controls: shuffle / prev / play-stop / next / reset -->
         <div class="flex items-center justify-between px-2 mb-7">
-            <button onclick="shufflePlay()" id="shuffle-btn" class="text-gray-500 hover:text-white transition active:scale-90" title="Shuffle (random station)">
+            <button onclick="cycleShuffleMode()" id="shuffle-btn" class="relative text-gray-500 hover:text-white transition active:scale-90" title="Shuffle (random station)">
                 <svg width="26" height="26" fill="currentColor" viewBox="0 0 24 24"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.45 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>
+                <span id="shuffle-badge" class="hidden absolute -top-1.5 -right-2.5 px-1 min-w-[15px] h-[15px] rounded-full bg-cyan-500 text-white text-[9px] font-bold flex items-center justify-center pointer-events-none"></span>
             </button>
             <button onclick="playPrev()" class="text-gray-400 hover:text-white transition active:scale-90" title="Previous station">
                 <svg width="30" height="30" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18V6h2v12H6zm3.5-6L18 18V6l-8.5 6z"/></svg>
@@ -222,11 +223,15 @@
             const u = (url || '').trim();
             return (!u || /^(none|null|undefined|nan)$/i.test(u)) ? DEFAULT_COVER : u;
         }
+        // Shuffle modes cycled by the shuffle button: 0 = "just shuffle" (instant one-shot, no auto-rotate);
+        // 5/10/30/60 = auto-rotate to a random station every N minutes while playing. Icon badge shows the number.
+        const SHUFFLE_MODES = [0, 5, 10, 30, 60];
 
         // ---- Runtime state ----
         const audioEl = document.getElementById('audio-player');
         let isPlaying = false;
-        let isShuffled = false;
+        let shuffleMinutes = 0;   // 0 = "just shuffle" (instant, no auto-rotate); else 5/10/30/60 min — auto-rotate to a random station every N min while playing
+        let shuffleTimer = null; // setTimeout handle for the shuffle auto-rotation
         let currentStationId = null;
         let formEditId = null;      // id of the station being edited (null = add new)
         let playlistCache = [];    // {id,title,description} from the last YouTube fetch
@@ -248,6 +253,8 @@
         function getVolume() { const v = parseFloat(lsGet('orp_volume')); return (isNaN(v) || v < 0 || v > 1) ? 0.7 : v; }
         function getSyncTime() { const t = parseInt(lsGet('orp_sync_time'), 10); return isNaN(t) ? 0 : t; }
         function saveSyncTime(t) { lsSet('orp_sync_time', String(t)); }
+        function getShuffleMode() { const v = parseInt(lsGet('orp_shuffle_mode'), 10); return SHUFFLE_MODES.indexOf(v) !== -1 ? v : 0; }
+        function saveShuffleMode(mins) { lsSet('orp_shuffle_mode', String(mins)); }
 
         // ---- Small utilities ----
         function escapeHtml(s) { return String(s).replace(/\&/g, '\&amp;').replace(/\</g, '\&lt;').replace(/\>/g, '\&gt;').replace(/"/g, '\&quot;').replace(/'/g, '\&#39;'); }
@@ -420,8 +427,8 @@
             isPlaying = playing;
             document.getElementById('icon-path').setAttribute('d', playing ? 'M6 19h4V5H6v14zm8-14v14h4V5h-4z' : 'M8 5v14l11-7z');
             updateLiveStatus(playing);
-            if (playing) { startListenTimer(); startVisualizer(); var _st = getCurrentStation(); if (_st) startIcyPolling(_st.stream_url); }
-            else { stopListenTimer(); stopVisualizer(); stopIcyPolling(); resetIcy(); }
+            if (playing) { startListenTimer(); startVisualizer(); syncShuffleTimer(); var _st = getCurrentStation(); if (_st) startIcyPolling(_st.stream_url); }
+            else { stopListenTimer(); stopVisualizer(); stopIcyPolling(); resetIcy(); stopShuffleTimer(); }
             if ('mediaSession' in navigator) { try { navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'; } catch (e) {}
             }
         }
@@ -472,7 +479,7 @@
             updateMediaSession(station);
             audioEl.src = station.stream_url;
             audioEl.load();
-            if (autoplay) { resetListenTimer(); startIcyPolling(station.stream_url); doPlay(station); }
+            if (autoplay) { resetListenTimer(); startIcyPolling(station.stream_url); doPlay(station); syncShuffleTimer(); }
         }
         function selectStationById(id, opts) { const st = getStations().find(function (s) { return s.id === id; }); if (st) selectStation(st, opts); }
 
@@ -500,12 +507,47 @@
             selectStation(prev, { autoplay: true });
             console.log('[Stations] prev =>', prev.id);
         }
-        function shufflePlay() {
-            const list = getStations(); if (!list.length) return;
-            let pick = list[Math.floor(Math.random() * list.length)];
-            if (list.length > 1) { let guard = 0; while (pick.id === currentStationId && guard++ < 5) { pick = list[Math.floor(Math.random() * list.length)]; } }
-            console.log('[Stations] shuffle =>', pick.id);
-            selectStation(pick, { autoplay: true });
+        // ---- Shuffle: 5 modes cycled by the shuffle button (just-shuffle → 5 → 10 → 30 → 60 → just-shuffle) ----
+        // just-shuffle (0, no badge): instant one-shot random station, no auto-rotate.
+        // 5/10/30/60 (badge): also auto-rotate to a random station every N minutes while playing.
+        function shuffleModeIndex() { const i = SHUFFLE_MODES.indexOf(shuffleMinutes); return i === -1 ? 0 : i; }
+        function pickRandomStation(excludeId) {
+            const list = getStations(); if (!list.length) return null;
+            let pool = (excludeId && list.length > 1) ? list.filter(function (s) { return s.id !== excludeId; }) : list;
+            let pick = pool[Math.floor(Math.random() * pool.length)];
+            if (pool.length > 1 && excludeId) { let guard = 0; while (pick.id === excludeId && guard++ < 5) { pick = pool[Math.floor(Math.random() * pool.length)]; } }
+            return pick;
+        }
+        function updateShuffleBadge() {
+            const badge = document.getElementById('shuffle-badge');
+            const btn = document.getElementById('shuffle-btn');
+            if (badge) { if (shuffleMinutes > 0) { badge.textContent = String(shuffleMinutes); badge.classList.remove('hidden'); } else { badge.textContent = ''; badge.classList.add('hidden'); } }
+            if (btn) { btn.title = shuffleMinutes > 0 ? ('Shuffle: auto-switch every ' + shuffleMinutes + ' min') : 'Shuffle (random station)'; }
+        }
+        function stopShuffleTimer() { if (shuffleTimer) { clearTimeout(shuffleTimer); shuffleTimer = null; } }
+        function syncShuffleTimer() {
+            stopShuffleTimer();
+            if (shuffleMinutes > 0 && isPlaying) {
+                shuffleTimer = setTimeout(doShuffleTick, shuffleMinutes * 60 * 1000);
+                console.log('[Shuffle] auto-rotate armed: next station in ' + shuffleMinutes + ' min');
+            }
+        }
+        function doShuffleTick() {
+            if (shuffleMinutes === 0) { stopShuffleTimer(); return; }
+            const pick = pickRandomStation(currentStationId);
+            if (!pick) { stopShuffleTimer(); return; }
+            console.log('[Shuffle] auto-rotate => ' + pick.id + ' (every ' + shuffleMinutes + ' min)');
+            selectStation(pick, { autoplay: true }); // selectStation/setPlayState re-arm the timer for the next interval
+        }
+        function cycleShuffleMode() {
+            shuffleMinutes = SHUFFLE_MODES[(shuffleModeIndex() + 1) % SHUFFLE_MODES.length];
+            saveShuffleMode(shuffleMinutes);
+            updateShuffleBadge();
+            const pick = pickRandomStation(currentStationId);
+            if (!pick) { showToast('No stations to shuffle', { type: 'info' }); return; }
+            console.log('[Shuffle] mode -> ' + (shuffleMinutes > 0 ? (shuffleMinutes + ' min') : 'just shuffle') + ' => ' + pick.id);
+            selectStation(pick, { autoplay: true }); // also (re)arms the auto-rotate timer for timed modes
+            showToast(shuffleMinutes > 0 ? ('Shuffle: auto-switch every ' + shuffleMinutes + ' min') : 'Shuffle: instant (no auto-switch)', { type: 'success', duration: 2200 });
         }
 
         function stopPlayback() {
@@ -983,6 +1025,8 @@
             const volSlider = document.getElementById('volume-slider');
             if (volSlider) volSlider.value = Math.round(vol * 100);
             renderStationList();
+            shuffleMinutes = getShuffleMode();
+            updateShuffleBadge();
             bindEvents();
             initGsi();
             const list = getStations();

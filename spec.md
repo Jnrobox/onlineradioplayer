@@ -64,7 +64,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 │   ONLINE RADIO PLAYER  · LIVE│  micro-labels row; LIVE dot while streaming
 │  ♪ marquee — track title ───→│  ICY StreamTitle; sub-line: artist
 │  elapsed 12:34               │  listening timer (mono); no duration for live
-│  [⇄] [|◀] [ ⏵/⏹ ] [▶|] [🗑]  │  shuffle · prev-station · play/stop · next-station · reset
+│  [⇄] [|◀] [ ⏵/⏹ ] [▶|] [🗑]  │  shuffle (5 modes, badge) · prev-station · play/stop · next-station · reset
 │  🔈 ───────●────────────     │  volume row (hidden on iOS)
 │  STATIONS            PLAYLISTS│  STATIONS = plain label; PLAYLISTS = import menu
 │  ┌────────────────────────┐  │
@@ -76,7 +76,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 └──────────────────────────────┘
 ```
 
-- Prev/next step through the **station list** (§4); shuffle plays a **random station**.
+- Prev/next step through the **station list** (§4); shuffle = 5 cycled modes (§3.4a): just-shuffle (one-shot) or auto-rotate every 5/10/30/60 min.
 - Play/stop: main white circle (invert style) like sibling.
 - **PLAYLISTS** label opens the YouTube playlist picker/import modal (§3.8).
 
@@ -89,6 +89,13 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 - 5 vertical bars, height animated, gradient cyan→blue→indigo→purple→pink (sibling `.bar` CSS).
 - **Real mode:** `AnalyserNode` fed by `MediaElementAudioSourceNode` from the `<audio>` element (`crossOrigin="anonymous"`; works on CORS-open streams like all 1.FM).
 - **Fallback mode:** analyser taints (CORS) or stays flat ~3 s → decorative pulse animation (random gentle heights). Auto-detect, zero-friction switch.
+
+### 3.4a Shuffle (5 cycled modes)
+- One shuffle button cycles **5 modes** in a loop: **just-shuffle → 5 → 10 → 30 → 60 → just-shuffle**. Each click advances the mode AND immediately shuffles to a random station (feedback).
+- **just-shuffle** (icon, no badge): instant one-shot random station, no auto-rotate (legacy behaviour).
+- **5 / 10 / 30 / 60** (icon badge shows the number): also **auto-rotate** to a random station every N minutes **while playing**. Countdown resets on any station change / resume; paused or stopped → timer off.
+- Mode persists in `orp_shuffle_mode` (0/5/10/30/60) and is restored + badged on boot.
+- The badge is a small cyan pill overlaid at the top-right of the shuffle icon; `hidden` in just-shuffle mode.
 
 ### 3.5 Status system & undo
 - Transient status line/toasts (green success / red error / blue info), auto-hide ~5 s.
@@ -193,7 +200,7 @@ boot():
 ## 5. Playback engine
 
 1. One hidden `<audio id="audio-player" crossOrigin="anonymous" preload="none">`.
-2. Station click / prev / next / shuffle → stop current, set `src`, `load()`, `play()`.
+2. Station click / prev / next / shuffle → stop current, set `src`, `load()`, `play()`. Shuffle auto-rotate (§3.4a) is re-armed on (re)play and cleared on pause/stop.
 3. `play()` promise rejected:
    - `NotAllowedError` during page-load boot (last/default station) → info status "Press Play to resume …" (§3.6);
    - other errors → error status "Failed to play … The link may be broken."
@@ -326,6 +333,7 @@ Runs §8 once against the entered URL and reports: `✓ works + shows track info
 - [ ] `index.html` loads at https://jnrobox.github.io/onlineradioplayer/ ; inline JS passes `node --check`; **no `stations.json` fetch anywhere** (the file does not exist).
 - [ ] **First run** (fresh browser profile / cleared storage): exactly ONE station in the list — "1.FM - Costa Del Mar Chillout" with image + genre; it is selected; autoplay handled gracefully (§3.6).
 - [ ] Play/stop, prev/next, shuffle across the list; volume persists (`orp_volume`).
+- [ ] **Shuffle modes (§3.4a):** button cycles just-shuffle → 5 → 10 → 30 → 60 → just-shuffle; badge shows 5/10/30/60 (hidden for just-shuffle); in a timed mode a random station is auto-selected every N min while playing (timer off when paused/stopped); `orp_shuffle_mode` persists across reloads.
 - [ ] **Last-station boot:** play a station (or use next/prev), then reload → **that last station boots** (not the fallback); `orp_last_station` saved and the row is highlighted.
 - [ ] **DEFAULT star (fallback):** with no last station set, star another station → reload → that station boots; exactly one filled star; `orp_default_id` saved. (DEFAULT is the boot fallback; the last station takes precedence when present.)
 - [ ] **Remove:** ✕ removes with 5 s UNDO; removing an imported station records `orp_hidden`; re-import of the same playlist does NOT resurrect it; removing the last remaining station is refused.
