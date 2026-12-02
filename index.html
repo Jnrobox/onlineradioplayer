@@ -446,7 +446,7 @@
                     album: 'Online Radio Player',
                     artwork: station.image_url ? [{ src: station.image_url, sizes: '300x300', type: 'image/png' }] : []
                 });
-                navigator.mediaSession.setActionHandler('play', function () { audioEl.play().catch(function () {}); });
+                navigator.mediaSession.setActionHandler('play', function () { unlockAudioContext(); audioEl.play().catch(function () {}); });
                 navigator.mediaSession.setActionHandler('pause', function () { audioEl.pause(); });
                 navigator.mediaSession.setActionHandler('previoustrack', function () { playPrev(); });
                 navigator.mediaSession.setActionHandler('nexttrack', function () { playNext(); });
@@ -463,6 +463,7 @@
 
         function doPlay(station) {
             console.log('[Init] play():', station.name);
+            unlockAudioContext(); // iOS: resume the Web Audio graph inside this (user-gesture) call so audio + visualizer work
             audioEl.play().then(function () { console.log('[Init] playing:', station.name); })
                 .catch(function (err) {
                     console.log('[Init] play() rejected:', (err && err.name) || 'Error', '-', (err && err.message) || err);
@@ -645,6 +646,16 @@
                 viz.analyser.connect(viz.ctx.destination);
                 console.log('[Init] analyser attached to audio element');
             } catch (e) { console.log('[Init] analyser attach failed:', e.message); viz.ctx = null; viz.analyser = null; }
+        }
+        // iOS/Safari keep an AudioContext in the "suspended" state until it is resumed *inside a user
+        // gesture*. The analyser above only produces data once the context is running, so on iPhone the
+        // EQ bars stay flat unless we (re)unlock the graph on a tap. Idempotent + cheap, so safe to call
+        // on every gesture (it also recovers if iOS re-suspends after inactivity/backgrounding).
+        function unlockAudioContext() {
+            attachAnalyser();
+            if (viz.ctx && viz.ctx.state === 'suspended') {
+                try { var p = viz.ctx.resume(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+            }
         }
         function getBands() {
             if (!viz.analyser) return null;
@@ -1017,6 +1028,12 @@
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape') { closeStationForm(); closePlaylistsModal(); }
                 if (e.code === 'Space' && !isTyping(e.target)) { e.preventDefault(); togglePlay(); }
+            });
+            // iOS/Safari: unlock the Web Audio graph on the first user gesture (and re-unlock on later taps).
+            // Without this the AudioContext stays suspended, so the analyser never produces data and the
+            // EQ bars don't move on iPhone. Passive + idempotent, so leaving them in place is harmless.
+            ['pointerdown', 'touchstart', 'mousedown'].forEach(function (evt) {
+                document.addEventListener(evt, function () { unlockAudioContext(); }, { passive: true });
             });
         }
 
