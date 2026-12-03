@@ -5,9 +5,15 @@
         // For local debug use: python3 -m http.server 8000 (http://localhost:8000)
         const AppTitleStr = "Online Radio Player";
         const AppVersionStr = "20261203";
-        const AppTitleVersionStr = AppTitleStr + " ver. " + AppVersionStr
+        const AppTitleVersionStr = AppTitleStr + " ver. " + AppVersionStr;
         console.log(AppTitleVersionStr);
-        document.title = AppTitleStr;
+        // On load, line 1 (app-label) + the tab show the versioned title, then settle to the plain app title after 5s.
+        document.title = AppTitleVersionStr;
+        setTimeout(function () {
+            var lbl = document.getElementById("app-label");
+            if (lbl) lbl.textContent = AppTitleStr;
+            document.title = AppTitleStr;
+        }, 5000);
     </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
