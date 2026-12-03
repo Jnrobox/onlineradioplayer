@@ -4,8 +4,9 @@
     <script>
         // For local debug use: python3 -m http.server 8000 (http://localhost:8000)
         const AppTitleStr = "Online Radio Player";
-        const AppVersionStr = "20261202";
-        console.log(AppTitleStr + " ver. " + AppVersionStr);
+        const AppVersionStr = "20261203";
+        const AppTitleVersionStr = AppTitleStr + " ver. " + AppVersionStr
+        console.log(AppTitleVersionStr);
         document.title = AppTitleStr;
     </script>
     <meta charset="UTF-8">
@@ -47,7 +48,7 @@
     <!-- Hidden live-stream audio player -->
     <audio id="audio-player" crossOrigin="anonymous" preload="none"></audio>
 
-    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 aspect-[1/2] max-h-[640px] md:max-h-[750px] shadow-2xl border border-white/10 flex flex-col">
+    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 aspect-[1/2] max-h-[640px] md:max-h-[730px] shadow-2xl border border-white/10 flex flex-col">
         <!-- Visualizer -->
         <div class="text-center">
             <div id="visualizer" class="flex justify-center items-end space-x-1 h-10 mb-5">
@@ -68,7 +69,7 @@
                 <span id="live-label" class="text-[10px] font-bold tracking-[0.2em] uppercase text-gray-500">Stopped</span>
                 <span id="elapsed" class="text-[10px] font-mono text-cyan-400" style="display:none">00:00</span>
             </div>
-            <!-- Track info: single line "station - artist - track" (just the station name when there is no metadata); scrolls right→left only when it overflows -->
+            <!-- Line 3: track info - single line "station - artist - track" (just the station name when there is no metadata); scrolls right→left only when it overflows -->
             <div class="h-6 marquee-container mb-5">
                 <p id="track-title" class="text-base font-bold text-white tracking-tight">Online Radio Player</p>
             </div>
