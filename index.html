@@ -101,11 +101,10 @@
             </button>
         </div>
 
-        <!-- Volume row: interactive slider on desktop/Android; on iOS a display-only "Device volume" indicator (WebKit ignores element.volume) -->
+        <!-- Volume row: interactive slider on desktop/Android; on iOS the slider is shown at MAX, disabled + dimmed (WebKit ignores element.volume — hardware buttons set real volume) -->
         <div id="volume-row" class="flex items-center space-x-3 px-4 mb-7">
             <svg class="text-gray-500" width="28" height="28" fill="currentColor" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
             <input type="range" id="volume-slider" min="0" max="100" value="70" oninput="onVolumeInput(this.value)" class="w-full h-1 bg-gray-800 rounded-lg appearance-none cursor-pointer">
-            <span id="volume-device-hint" class="hidden text-[11px] font-semibold tracking-wide text-gray-500 select-none">Device volume</span>
         </div>
 
         <!-- STATIONS / PLAYLISTS list area -->
@@ -238,6 +237,7 @@
         // ---- Runtime state ----
         const audioEl = document.getElementById('audio-player');
         let isPlaying = false;
+        let iosVolumeLocked = false;   // iOS: volume slider shown at MAX + disabled (WebKit ignores element.volume; real volume = device buttons)
         let shuffleMinutes = 0;   // 0 = "just shuffle" (instant, no auto-rotate); else 5/10/30/60 min — auto-rotate to a random station every N min while playing
         let shuffleTimer = null; // setTimeout handle for the shuffle auto-rotation
         let currentStationId = null;
@@ -283,18 +283,16 @@
         }
         function getCurrentStation() { const list = getStations(); return list.find(s => s.id === currentStationId) || null; }
 
-        // iOS: WebKit ignores element.volume (hardware buttons only), so show a display-only "Device volume"
-        // indicator instead of an interactive slider. No web API can read the real system volume.
+        // iOS: WebKit ignores element.volume (real level = device hardware buttons; no API can read it),
+        // so show the slider at MAX, disabled + dimmed — "app at full, your device controls loudness".
         (function detectIOS() {
             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
             if (!isIOS) return;
+            iosVolumeLocked = true;
+            lockIOSVolumeSlider();
             const row = document.getElementById('volume-row');
-            const slider = document.getElementById('volume-slider');
-            const hint = document.getElementById('volume-device-hint');
-            if (row) row.title = "Volume is controlled by your device's volume buttons";
-            if (slider) { slider.classList.add('hidden'); slider.disabled = true; slider.setAttribute('aria-hidden', 'true'); }
-            if (hint) hint.classList.remove('hidden');
-            console.log('[Init] iOS detected - volume shown as device-only indicator (use hardware volume buttons)');
+            if (row) row.title = "Volume is controlled by your device's volume buttons (app volume is at max)";
+            console.log('[Init] iOS detected - volume slider locked at max (disabled; use hardware volume buttons)');
         })();
 
         // ---- Which station is the effective default (defId, else fallback, else first) ----
@@ -420,6 +418,19 @@
         function calculateVolume(sliderVal) {
             if (sliderVal <= 0.30) return 1.1538 * Math.pow(sliderVal, 2);
             return (1.2802 * sliderVal) - 0.2802;
+        }
+        // iOS: show the slider at MAX, disabled + dimmed (non-interactive). WebKit ignores element.volume,
+        // so the app can't set the real level (device hardware buttons control it). Re-applied at end of
+        // init() so the stored-value set can't override the locked max.
+        function lockIOSVolumeSlider() {
+            const slider = document.getElementById('volume-slider');
+            if (!slider) return;
+            slider.value = 100;
+            slider.disabled = true;
+            slider.style.opacity = '0.5';
+            slider.style.cursor = 'not-allowed';
+            slider.setAttribute('aria-hidden', 'true');
+            slider.setAttribute('aria-readonly', 'true');
         }
         function applyVolume(v) {
             v = Math.min(1, Math.max(0, Number(v) || 0));   // v = slider position (0-1)
@@ -1071,6 +1082,7 @@
             applyVolume(vol);
             const volSlider = document.getElementById('volume-slider');
             if (volSlider) volSlider.value = Math.round(vol * 100);
+            if (iosVolumeLocked) lockIOSVolumeSlider();   // iOS: force back to max + disabled (the stored-value set above must not override)
             renderStationList();
             shuffleMinutes = getShuffleMode();
             updateShuffleBadge();
