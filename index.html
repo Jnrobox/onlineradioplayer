@@ -265,7 +265,13 @@
 
         // ---- Small utilities ----
         function escapeHtml(s) { return String(s).replace(/\&/g, '\&amp;').replace(/\</g, '\&lt;').replace(/\>/g, '\&gt;').replace(/"/g, '\&quot;').replace(/'/g, '\&#39;'); }
-        function formatTime(s) { const m = Math.floor(s / 60); const sec = Math.floor(s % 60); return m + ":" + (sec < 10 ? "0" + sec : sec); }
+        // Elapsed time: M:SS under an hour; H:MM:SS at/over an hour.
+        function formatTime(s) {
+            s = Math.max(0, Math.floor(s || 0));
+            const pad2 = function (n) { return n < 10 ? "0" + n : String(n); };
+            if (s < 3600) return Math.floor(s / 60) + ":" + pad2(s % 60);
+            return Math.floor(s / 3600) + ":" + pad2(Math.floor((s % 3600) / 60)) + ":" + pad2(s % 60);
+        }
         function isUrl(v) { return /^https?:\/\//i.test(String(v).trim()); }
         // Suggest a kebab-case id from a display name.
         function kebabCase(name) {
