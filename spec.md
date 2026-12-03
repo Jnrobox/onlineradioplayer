@@ -65,7 +65,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 │  ♪ marquee — station - artist - track→│  station name + ICY StreamTitle
 │  elapsed 12:34               │  listening timer (mono); no duration for live
 │  [⇄] [|◀] [ ⏵/⏹ ] [▶|] [🗑]  │  shuffle (5 modes, badge) · prev-station · play/stop · next-station · reset
-│  🔈 ───────●────────────     │  volume row (hidden on iOS)
+│  🔈 ───────●────────────     │  volume row (shown at MAX, disabled on iOS)
 │  STATIONS            PLAYLISTS│  STATIONS = plain label; PLAYLISTS = import menu
 │  ┌────────────────────────┐  │
 │  │ [img] Station Name  ★  │  │  thumbnail LEFT of name; star = set DEFAULT
@@ -101,7 +101,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 - Station **remove → 5 s UNDO toast**; no confirm dialogs anywhere except "Reset to default".
 
 ### 3.6 Platform quirks
-- **iOS:** programmatic volume ignored → hide the volume row (sibling does this).
+- **iOS:** programmatic volume ignored → lock the slider at MAX, disabled + dimmed (real volume = hardware buttons; sibling hides the row, this app shows an honest locked indicator).
 - **Autoplay policy:** starting the boot station (last played, or the default fallback) on page load may be blocked (`NotAllowedError`) → show "Press Play to resume …" info, NOT an error.
 
 ### 3.7 STATIONS list — row anatomy & interactions
@@ -152,7 +152,7 @@ const FALLBACK_STATION = {
 ```
 
 - This is the ONLY station the app knows out of the box. On **first run** it is the single list entry and the DEFAULT that the app starts with.
-- Its `id` intentionally matches the owner's YouTube test row (`1fm-costa-del-mar`, Appendix A) — importing that playlist hits the "id already exists → refresh" merge path (§6.5) instead of duplicating.
+- Its `id` intentionally matches the owner's YouTube test row (`1fm-costa-del-mar`, Appendix A) — importing that playlist skips that row (fallback guard, §6.5) instead of duplicating; the fallback's fields stay under the user's local/form control.
 
 ### 4.2 localStorage keys (all `orp_`-prefixed)
 
@@ -163,7 +163,7 @@ const FALLBACK_STATION = {
 | `orp_last_station` | string (id) or absent | The **last selected station** (§4.3) — written on every `selectStation()`; on boot it boots in place of the default (if present in the list). |
 | `orp_hidden` | array of ids | Ids the user deleted after import — never resurrected by re-import (§4.5). |
 | `orp_volume` | number 0–1 | Persisted volume. |
-| `orp_sync_time` | epoch ms | Last successful YouTube import (shown in PLAYLISTS modal). |
+| `orp_sync_time` | epoch ms | Last successful playlists fetch — persisted, restored on boot, shown in PLAYLISTS modal. |
 
 ### 4.3 First run & boot sequence
 
@@ -242,6 +242,7 @@ click PLAYLISTS
 
 ### 6.5 Merge semantics (import into `orp_stations`)
 For each parsed row with id `rid`:
+- `rid == FALLBACK_STATION.id` (`1fm-costa-del-mar`, §4.1) → **skip**, count `s` — the built-in fallback can never be replaced by an import (editing it stays a deliberate form action);
 - `rid ∈ orp_hidden` → **skip**, count `h` (deleted stations never resurrect);
 - `rid` exists in list → if entry has `auto:true` → overwrite its fields from the row (YouTube wins, count `u`); if manual (no `auto`) → keep local, skip, count `s`;
 - otherwise → append `{...row, auto:true}` to `orp_stations`, count toward `N`.
@@ -272,7 +273,7 @@ v:1
    - `genre` optional (missing → `""`).
    - `image_url` optional; missing/empty → default cover `res/speaker1.png` (also the render-time `onerror` fallback when an image can't load).
    - `tags` optional, comma-separated; `"none"` and `""` normalize to `[]`.
-6. Validation: `stream_url` must start with `http://` or `https://`; `id` non-empty, kebab-case-friendly (lowercase letters, digits, `-`, `_`).
+6. Validation: `stream_url` must start with `http://` or `https://`; `id` non-empty and matching `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` (letters/digits/`-`/`_`/`.`, max 64) — an invalid id rejects the whole parse with a status error (injection-safe ids only).
 7. **Auto-fix heuristics (count and report):**
    - if field #3 (`stream_url`) is not a URL but field #4 is → the row has `genre` and `stream_url` swapped → swap them, count as `auto-fixed` (this exact mistake occurred in the real test data);
    - duplicate `id` → last occurrence wins, count as `duplicate skipped`.
@@ -336,7 +337,7 @@ Runs §8 once against the entered URL and reports: `✓ works + shows track info
 - [ ] **Last-station boot:** play a station (or use next/prev), then reload → **that last station boots** (not the fallback); `orp_last_station` saved and the row is highlighted.
 - [ ] **DEFAULT star (fallback):** with no last station set, star another station → reload → that station boots; exactly one filled star; `orp_default_id` saved. (DEFAULT is the boot fallback; the last station takes precedence when present.)
 - [ ] **Remove:** ✕ removes with 5 s UNDO; removing an imported station records `orp_hidden`; re-import of the same playlist does NOT resurrect it; removing the last remaining station is refused.
-- [ ] **PLAYLISTS:** read-only consent only; picker lists ALL `OnlineRadioPlayer)`-prefixed playlists; importing the test playlist `PLQB0RUCGi_0k` results in exactly ONE `1fm-costa-del-mar` entry in the list (same id as fallback → refresh path, no duplicates).
+- [ ] **PLAYLISTS:** read-only consent only; picker lists ALL `OnlineRadioPlayer)`-prefixed playlists; importing the test playlist `PLQB0RUCGi_0k` results in exactly ONE `1fm-costa-del-mar` entry in the list (same id as fallback → skipped by the fallback guard §6.5, no duplicates).
 - [ ] Import summary shows counts: `Imported: N stations (u updated, s skipped, h hidden)`.
 - [ ] **Paste-import** of the same description text works with NO network; identical merge results.
 - [ ] **Now-playing:** the line shows `station - artist - track` for the fallback (1.FM) station within ~1 s of playback (station name leads); a non-ICY/CORS station shows just the station name and polling stops after 2 strikes.

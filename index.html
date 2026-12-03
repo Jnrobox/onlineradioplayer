@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <meta charset="UTF-8">
     <script>
         // For local debug use: python3 -m http.server 8000 (http://localhost:8000)
         const AppTitleStr = "Online Radio Player";
         const AppVersionStr = "20261203";
         const AppTitleVersionStr = AppTitleStr + " ver. " + AppVersionStr;
         console.log(AppTitleVersionStr);
-        // On load, line 1 (app-label) + the tab show the versioned title, then settle to the plain app title after 5s.
+        // On load, line 1 (app-label) + the tab show the versioned title, then settle to the plain app title after 10s.
         document.title = AppTitleVersionStr;
         setTimeout(function () {
             var lbl = document.getElementById("app-label");
@@ -15,7 +16,6 @@
             document.title = AppTitleStr;
         }, 10000);
     </script>
-    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Online Radio Player</title>
     <link rel="icon" href="res/favicon.ico" type="image/x-icon">
@@ -54,7 +54,7 @@
     <!-- Hidden live-stream audio player -->
     <audio id="audio-player" crossOrigin="anonymous" preload="none"></audio>
 
-    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 aspect-[1/2] max-h-[calc(100dvh-1.5rem)] md:max-h-[730px] shadow-2xl border border-white/10 flex flex-col">
+    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 aspect-[1/2] max-h-[calc(100dvh_-_2rem)] md:max-h-[min(730px,calc(100dvh_-_2rem))] shadow-2xl border border-white/10 flex flex-col">
         <!-- Visualizer -->
         <div class="text-center">
             <div id="visualizer" class="flex justify-center items-end space-x-1 h-10 mb-5">
@@ -104,14 +104,14 @@
         <!-- Volume row: interactive slider on desktop/Android; on iOS the slider is shown at MAX, disabled + dimmed (WebKit ignores element.volume — hardware buttons set real volume) -->
         <div id="volume-row" class="flex items-center space-x-3 px-4 mb-7">
             <svg class="text-gray-500" width="28" height="28" fill="currentColor" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
-            <input type="range" id="volume-slider" min="0" max="100" value="70" oninput="onVolumeInput(this.value)" class="w-full h-1 bg-gray-800 rounded-lg appearance-none cursor-pointer">
+            <input type="range" id="volume-slider" min="0" max="100" value="70" aria-label="Volume" class="w-full h-1 bg-gray-800 rounded-lg appearance-none cursor-pointer">
         </div>
 
         <!-- STATIONS / PLAYLISTS list area -->
         <div class="flex-grow overflow-hidden flex flex-col min-h-0">
             <div class="flex justify-between items-center mb-3 px-2">
                 <h2 class="micro-label">Stations</h2>
-                <h2 id="playlists-btn" onclick="openPlaylistsModal()" class="micro-label cursor-pointer hover:text-cyan-400 transition" title="Import stations from your YouTube account">Playlists</h2>
+                <h2 id="playlists-btn" onclick="openPlaylistsModal()" role="button" tabindex="0" class="micro-label cursor-pointer hover:text-cyan-400 transition" title="Import stations from your YouTube account">Playlists</h2>
             </div>
             <div id="station-container" class="flex-grow overflow-y-auto custom-scroll space-y-2 pr-2 min-h-0"></div>
             <!-- + ADD STATION (pinned) -->
@@ -141,7 +141,7 @@
                     <input id="form-id" type="text" class="field" placeholder="my-station-id">
                 </label>
                 <label class="flex flex-col gap-1">
-                    <span class="micro-label">Stream URL</span>
+                    <span class="micro-label">Stream URL <span class="text-gray-600 normal-case tracking-normal">(server must allow CORS)</span></span>
                     <input id="form-stream" type="text" class="field" placeholder="https://…/stream.mp3">
                 </label>
                 <div class="flex items-center gap-3">
@@ -265,7 +265,7 @@
         function saveShuffleMode(mins) { lsSet('orp_shuffle_mode', String(mins)); }
 
         // ---- Small utilities ----
-        function escapeHtml(s) { return String(s).replace(/\&/g, '\&amp;').replace(/\</g, '\&lt;').replace(/\>/g, '\&gt;').replace(/"/g, '\&quot;').replace(/'/g, '\&#39;'); }
+        function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
         // Elapsed time: M:SS under an hour; H:MM:SS at/over an hour.
         function formatTime(s) {
             s = Math.max(0, Math.floor(s || 0));
@@ -281,6 +281,9 @@
                 .replace(/^-+|-+$/g, '')
                 .slice(0, 40) || 'station';
         }
+        // Station ids must be injection-safe tokens: start with a letter/digit, then letters/digits/dash/dot/underscore, max 64 chars.
+        // Enforced at every entry point (Add/Edit form, playlist-description parse) so an id can never carry markup, quotes or parens.
+        function validStationId(id) { return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(String(id || '')); }
         function getCurrentStation() { const list = getStations(); return list.find(s => s.id === currentStationId) || null; }
 
         // iOS: WebKit ignores element.volume (real level = device hardware buttons; no API can read it),
@@ -315,7 +318,10 @@
                 const isDefault = st.id === defId;
                 const row = document.createElement('div');
                 row.className = 'station-item cursor-pointer p-2 pr-3 rounded-xl text-xs text-gray-400 hover:bg-white/5 transition flex items-center space-x-3 border border-transparent' + (active ? ' active' : '');
-                row.dataset.id = st.id;
+                row.dataset.id = st.id;   // id is only ever read from dataset (delegated handlers) — never interpolated into markup
+                row.setAttribute('role', 'button');
+                row.tabIndex = 0;
+                row.setAttribute('aria-label', 'Play ' + st.name);
                 const img = st.image_url ?
                     `<img src="${escapeHtml(st.image_url)}" onerror="this.onerror=null;this.src='${DEFAULT_COVER}'" class="w-9 h-9 object-cover rounded-lg border border-white/10 flex-shrink-0" alt="">` :
                     `<div class="w-9 h-9 rounded-lg bg-white/10 flex-shrink-0 flex items-center justify-center"><svg width="16" height="16" fill="#94a3b8" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg></div>`;
@@ -325,16 +331,15 @@
                         <p class="truncate font-semibold ${active ? 'text-cyan-400' : 'text-gray-300'}">${escapeHtml(st.name)}</p>
                         ${st.genre ? `<p class="text-[9px] text-gray-500 truncate">${escapeHtml(st.genre)}</p>` : ''}
                     </div>
-                    <div class="flex items-center flex-shrink-0" onclick="event.stopPropagation();">
-                        <button class="row-btn p-1 text-gray-600 hover:text-cyan-400" title="Edit" onclick="openEditStation('${st.id}')"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M16.86 4.49l1.69-1.69a1.88 1.88 0 112.65 2.65L7.5 19.1a4.5 4.5 0 01-1.9 1.13l-2.68.8.8-2.68a4.5 4.5 0 011.13-1.9L16.86 4.49z"/></svg></button>
-                        <button class="star-btn p-1 ${isDefault ? 'text-cyan-400' : 'text-gray-600 hover:text-cyan-400'}" title="${isDefault ? 'Default station' : 'Set as default'}" onclick="setDefaultStation('${st.id}')">
+                    <div class="flex items-center flex-shrink-0">
+                        <button type="button" data-action="edit" class="row-btn p-1 text-gray-600 hover:text-cyan-400" title="Edit" aria-label="Edit station"><svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M16.86 4.49l1.69-1.69a1.88 1.88 0 112.65 2.65L7.5 19.1a4.5 4.5 0 01-1.9 1.13l-2.68.8.8-2.68a4.5 4.5 0 011.13-1.9L16.86 4.49z"/></svg></button>
+                        <button type="button" data-action="default" class="star-btn p-1 ${isDefault ? 'text-cyan-400' : 'text-gray-600 hover:text-cyan-400'}" title="${isDefault ? 'Default station' : 'Set as default'}" aria-label="${isDefault ? 'Default station' : 'Set as default station'}">
                             <svg width="15" height="15" fill="${isDefault ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
                         </button>
-                        <button class="row-btn p-1 ${list.length <= 1 ? 'text-gray-700' : 'text-gray-600 hover:text-red-400'}" title="${list.length <= 1 ? 'Last station (cannot remove)' : 'Remove'}" ${list.length <= 1 ? 'disabled' : ''} onclick="removeStation('${st.id}')">
+                        <button type="button" data-action="remove" class="row-btn p-1 ${list.length <= 1 ? 'text-gray-700' : 'text-gray-600 hover:text-red-400'}" title="${list.length <= 1 ? 'Last station (cannot remove)' : 'Remove'}" ${list.length <= 1 ? 'disabled' : ''} aria-label="Remove station">
                             <svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
                         </button>
                     </div>`;
-                row.onclick = () => { selectStationById(st.id, { autoplay: true }); };
                 container.appendChild(row);
             });
         }
@@ -491,7 +496,7 @@
         audioEl.addEventListener('pause', function () { if (isPlaying) setPlayState(false); });
         audioEl.addEventListener('error', function () {
             if (!audioEl.getAttribute('src')) return;
-            if (isPlaying) { console.log('[Init] stream errored mid-play'); showToast('Stream error. The link may be broken.', { type: 'error' }); setPlayState(false); }
+            if (isPlaying) { console.log('[Init] stream errored mid-play'); showToast('Stream error — the link may be broken or CORS-blocked.', { type: 'error' }); setPlayState(false); }
         });
 
         function doPlay(station) {
@@ -501,7 +506,7 @@
                 .catch(function (err) {
                     console.log('[Init] play() rejected:', (err && err.name) || 'Error', '-', (err && err.message) || err);
                     if (err && err.name === 'NotAllowedError') { showToast('Press Play to resume…', { type: 'info', duration: 6000 }); }
-                    else { showToast('Failed to play. The link may be broken.', { type: 'error' }); setPlayState(false); }
+                    else { showToast('Failed to play — the link may be broken or CORS-blocked.', { type: 'error' }); setPlayState(false); }
                 });
         }
 
@@ -599,23 +604,24 @@
         }
 
         // ---- ICY now-playing poller (2-strike; only while playing) ----
-        const ICY = { metaint: 0, buffer: '', strikes: 0, lastTitle: null, timer: null, fetching: false, streamUrl: null };
+        const ICY = { metaint: 0, strikes: 0, lastTitle: null, timer: null, fetching: false, streamUrl: null };
 
         function resetIcy() {
-            ICY.metaint = 0; ICY.buffer = ''; ICY.strikes = 0; ICY.lastTitle = null; ICY.fetching = false;
+            ICY.metaint = 0; ICY.strikes = 0; ICY.lastTitle = null; ICY.fetching = false;
             if (ICY.timer) { clearInterval(ICY.timer); ICY.timer = null; }
         }
         function stopIcyPolling() { if (ICY.timer) { clearInterval(ICY.timer); ICY.timer = null; } }
         function startIcyPolling(streamUrl) {
             if (ICY.timer && ICY.streamUrl === streamUrl) return; // already polling this stream — skip redundant restart
             stopIcyPolling();
-            ICY.metaint = 0; ICY.buffer = ''; ICY.strikes = 0; ICY.lastTitle = null; ICY.fetching = false;
+            ICY.metaint = 0; ICY.strikes = 0; ICY.lastTitle = null; ICY.fetching = false;
             ICY.streamUrl = streamUrl;
             doIcyFetch();
             ICY.timer = setInterval(doIcyFetch, 5000);
             console.log('[Init] ICY polling started (5s interval)');
         }
-        function parseStreamTitle(raw) { const m = /StreamTitle='([^']*)'/.exec(raw || ''); return m ? m[1] : null; }
+        // Handles escaped \' sequences inside the quoted title (Icecast-style); un-escapes backslash pairs after capture.
+        function parseStreamTitle(raw) { const m = /StreamTitle='((?:\\.|[^'])*)'/.exec(raw || ''); return m ? m[1].replace(/\\(.)/g, '$1') : null; }
 
         function readUpTo(body, maxBytes) {
             return new Promise(function (resolve, reject) {
@@ -665,7 +671,7 @@
         }
 
         // ---- 5-bar visualizer (Web Audio AnalyserNode + CSS fallback) ----
-        const viz = { ctx: null, analyser: null, rafId: null, running: false, fallbackInterval: null, levels: [0, 0, 0, 0, 0] };
+        const viz = { ctx: null, analyser: null, running: false, fallbackInterval: null, levels: [0, 0, 0, 0, 0] };
         function attachAnalyser() {
             if (viz.ctx || viz.analyser) return;
             try {
@@ -715,7 +721,7 @@
             return out;
         }
         function getBars() { return document.querySelectorAll('#visualizer .bar'); }
-        function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; const t = Math.max(0, Math.min(1, level)); bar.style.height = Math.round((20 + t * 80) * 0.5) + 'px'; } // bar height 10px..50px (max = 0.5x the original 100px peak)
+        function setBar(i, level) { const bar = getBars()[i]; if (!bar) return; const t = Math.max(0, Math.min(1, level)); bar.style.height = Math.round((20 + t * 60) * 0.5) + 'px'; } // bar height 10px..40px — exactly fits the 40px (h-10) #visualizer container
         function startVisualizer() {
             if (viz.running) return;
             viz.running = true; viz.levels = [0, 0, 0, 0, 0]; viz.fallbackT = 0;
@@ -745,7 +751,6 @@
         function stopVisualizer() {
             if (!viz.running) return;
             viz.running = false;
-            if (viz.rafId) { cancelAnimationFrame(viz.rafId); viz.rafId = null; }
             if (viz.fallbackInterval) { clearInterval(viz.fallbackInterval); viz.fallbackInterval = null; }
             for (let i = 0; i < 5; i++) setBar(i, 0);
             if (viz.ctx) { try { viz.ctx.suspend().catch(function () {}); } catch (e) {} }
@@ -832,6 +837,7 @@
             if (!/^https?:\/\//i.test(stream)) { showToast('Stream URL must start with http(s)://', { type: 'error' }); return; }
             let id = document.getElementById('form-id').value.trim() || kebabCase(name);
             if (formEditId && id !== formEditId) { showToast('ID cannot be changed on an existing station', { type: 'error' }); id = formEditId; }
+            if (!validStationId(id)) { showToast('Invalid ID — use letters, digits, "-", "_" or "." (max 64 chars)', { type: 'error' }); return; }
             const genre = document.getElementById('form-genre').value.trim();
             const image = document.getElementById('form-image').value.trim();
             const tags = document.getElementById('form-tags').value.split(',').map(function (t) { return t.trim(); }).filter(Boolean);
@@ -859,16 +865,18 @@
             if (idx === -1) return;
             if (list.length <= 1) { showToast('Cannot remove the last station', { type: 'error' }); return; }
             const removed = list.splice(idx, 1)[0];
+            const wasDefault = getDefaultId() === id;      // remember so UNDO can restore the default pin
             saveStations(list);
             const hidden = getHidden(); hidden.push(removed); saveHidden(hidden);
-            if (getDefaultId() === id) setDefaultId('');
+            if (wasDefault) setDefaultId('');
             if (currentStationId === id) stopPlayback();
             renderStationList();
             console.log('[Stations] removed:', id);
-            showToast('Removed "' + removed.name + '"', { type: 'info', action: 'UNDO', onAction: function () { restoreHidden(removed); } });
+            showToast('Removed "' + removed.name + '"', { type: 'info', action: 'UNDO', onAction: function () { restoreHidden(removed, wasDefault); } });
         }
-        function restoreHidden(station) {
+        function restoreHidden(station, wasDefault) {
             const list = getStations(); list.push(station); saveStations(list);
+            if (wasDefault) setDefaultId(station.id);      // UNDO also restores the default pin
             saveHidden(getHidden().filter(function (h) { return h.id !== station.id; }));
             renderStationList(); showToast('Restored "' + station.name + '"', { type: 'success' });
         }
@@ -977,7 +985,7 @@
                 renderPlaylists();
                 statusEl.textContent = playlistCache.length + ' playlist(s) match "' + PLAYLIST_PREFIX + '" (of ' + all.length + ' total)';
                 statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-gray-500';
-                const ls = document.getElementById('last-sync'); if (ls) ls.textContent = new Date().toLocaleString();
+                const ls = document.getElementById('last-sync'); const syncT = Date.now(); saveSyncTime(syncT); if (ls) ls.textContent = new Date(syncT).toLocaleString(); // persist for next load
                 console.log('[Sync] playlists fetched:', playlistCache.length);
             } catch (e) { statusEl.textContent = 'Error fetching playlists: ' + ((e && e.message) || e); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; console.log('[Sync] fetch failed:', (e && e.message) || e); }
         }
@@ -1008,6 +1016,7 @@
                 const id = cols[0], name = cols[1], stream = cols[2], genre = cols[3], image = cols[4];
                 let tags = cols[5] || ''; if (tags === 'none') tags = '';
                 if (!id || !name || !stream) return { valid: false, error: 'missing required field in row: ' + lines[i] };
+                if (!validStationId(id)) return { valid: false, error: 'invalid id "' + id + '" — allowed: letters, digits, "-", "_", "." (max 64 chars)' };
                 if (!/^https?:\/\//i.test(stream)) return { valid: false, error: 'stream_url must be http(s): ' + stream };
                 stations.push({ id: id, name: name, stream_url: stream, genre: genre || '', image_url: defaultIfMissing(image), tags: tags ? tags.split(',').map(function (t) { return t.trim(); }).filter(Boolean) : [] });
             }
@@ -1016,14 +1025,16 @@
         }
         function mergeStations(incoming, sourceTitle) {
             const list = getStations();
-            let added = 0, replaced = 0;
+            let added = 0, replaced = 0, skipped = 0;
             incoming.forEach(function (ns) {
+                // Guard: a received/imported pack must never replace the built-in fallback station (changing it stays a deliberate form edit).
+                if (ns.id === FALLBACK_STATION.id) { skipped++; console.log('[Sync] skipped import row that would replace the fallback station:', ns.id); return; }
                 const idx = list.findIndex(function (s) { return s.id === ns.id; });
                 if (idx >= 0) { list[idx] = ns; replaced++; } else { list.push(ns); added++; }
             });
             saveStations(list);
             renderStationList();
-            console.log('[Sync] merged from', sourceTitle, '- added:', added, 'replaced:', replaced);
+            console.log('[Sync] merged from', sourceTitle, '- added:', added, 'replaced:', replaced, 'skipped:', skipped);
         }
         async function importPlaylistById(id) {
             const statusEl = document.getElementById('pl-status');
@@ -1062,9 +1073,44 @@
                 const el = document.getElementById(id);
                 el.addEventListener('click', function (e) { if (e.target === el) { if (id === 'station-form-modal') closeStationForm(); else closePlaylistsModal(); } });
             });
+            function stationRowAction(row, action) {
+                if (!row || !action) return;
+                const id = row.dataset.id;
+                if (action === 'edit') openEditStation(id);
+                else if (action === 'default') setDefaultStation(id);
+                else if (action === 'remove') removeStation(id);
+            }
+            // Delegated station-row actions (no interpolated inline handlers — the id comes from row.dataset, never as markup).
+            const sc = document.getElementById('station-container');
+            if (sc) {
+                sc.addEventListener('click', function (e) {
+                    const row = e.target.closest('.station-item');
+                    if (!row) return;
+                    const btn = e.target.closest('[data-action]');
+                    if (btn) { if (!btn.disabled) stationRowAction(row, btn.dataset.action); return; }
+                    selectStationById(row.dataset.id, { autoplay: true });   // row click = play (replaces the old row.onclick)
+                });
+                // Keyboard access: rows are role="button" + tabindex="0"; Enter/Space plays. The action buttons are real
+                // <button>s (native Enter/Space) — intercepted here once (preventDefault blocks the native double-fire).
+                sc.addEventListener('keydown', function (e) {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    const row = e.target.closest('.station-item');
+                    if (!row) return;
+                    e.preventDefault();   // also signals the page-level Space handler NOT to toggle play
+                    const btn = e.target.closest('[data-action]');
+                    if (btn && btn.disabled) return;
+                    if (btn) stationRowAction(row, btn.dataset.action);
+                    else selectStationById(row.dataset.id, { autoplay: true });
+                });
+            }
+            const plBtn = document.getElementById('playlists-btn');
+            if (plBtn) plBtn.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlaylistsModal(); } });
+            function anyModalOpen() {
+                return ['station-form-modal', 'playlists-modal'].some(function (id) { const el = document.getElementById(id); return el && !el.classList.contains('hidden'); });
+            }
             document.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape') { closeStationForm(); closePlaylistsModal(); }
-                if (e.code === 'Space' && !isTyping(e.target)) { e.preventDefault(); togglePlay(); }
+                if (e.code === 'Space' && !isTyping(e.target) && !e.defaultPrevented && !anyModalOpen()) { e.preventDefault(); togglePlay(); }
             });
             // iOS/Safari: unlock the Web Audio graph on the first user gesture (and re-unlock on later taps).
             // Without this the AudioContext stays suspended, so the analyser never produces data and the
@@ -1079,13 +1125,13 @@
             console.log('[Init] init()');
             if (lsGet('orp_stations') === null) { saveStations([FALLBACK_STATION]); console.log('[Init] first run — seeded fallback station'); }
             const vol = getVolume();
-            applyVolume(vol);
-            const volSlider = document.getElementById('volume-slider');
-            if (volSlider) volSlider.value = Math.round(vol * 100);
+            applyVolume(vol);                              // sets audioEl.volume + slider position (0-1)
             if (iosVolumeLocked) lockIOSVolumeSlider();   // iOS: force back to max + disabled (the stored-value set above must not override)
             renderStationList();
             shuffleMinutes = getShuffleMode();
             updateShuffleBadge();
+            const savedSync = getSyncTime();               // orp_sync_time: restore the last playlists-fetch timestamp on load
+            if (savedSync) { const lsEl = document.getElementById('last-sync'); if (lsEl) lsEl.textContent = new Date(savedSync).toLocaleString(); }
             bindEvents();
             initGsi();
             const list = getStations();

@@ -4,8 +4,9 @@ A **single-file, offline-capable live internet-radio player**. Open `index.html`
 
 - **Stack:** Vanilla JS (ES6) + Tailwind (CDN). Everything lives in `index.html`.
 - **Now-playing:** ICY in-band metadata (`Icy-MetaData: 1`, `icy-metaint` byte-window, `StreamTitle='…'`) polled every **5 s**; 2-strike → "unavailable" fallback.
-- **Visualizer:** 5 bars driven by a Web Audio `AnalyserNode` (`fftSize 256`) in a `requestAnimationFrame` loop, with a CSS sine-wave fallback when `AudioContext` is unavailable.
-- **Shuffle / Next / Prev / Volume** — volume is hidden on iOS (UA sniff) and autoplay `NotAllowedError` is caught.
+- **Visualizer:** 5 bars driven by a Web Audio `AnalyserNode` (`fftSize 256`) sampled by a ~66 ms `setInterval` driver (not `requestAnimationFrame` — iOS throttles rAF), with an animated sine-wave fallback whenever the analyser is unavailable or suspended (iOS).
+- **Shuffle / Next / Prev / Volume** — on iOS the slider is shown at MAX, disabled + dimmed (WebKit ignores element volume; hardware buttons control loudness); autoplay `NotAllowedError` is caught.
+- **CORS:** every station's server must send `Access-Control-Allow-Origin` — playback, ICY metadata and *Test Stream* all make cross-origin requests (the `<audio>` tag uses `crossOrigin="anonymous"` for the visualizer). Streams without CORS headers fail to play entirely.
 - **Stations:** persisted list in `localStorage` (see keys below). Add / Edit (form with *Test Stream*), reorder, Remove (5 s **UNDO**), and a "set default" star.
 - **Fallback station:** `1.FM - Costa Del Mar Chillout` is seeded on first run, is the DEFAULT, and **cannot be removed**.
 - **Media Session API** metadata + playback handlers.
@@ -48,17 +49,19 @@ v:1
 1fm-costa-del-mar | 1.FM - Costa Del Mar Chillout | https://strm112.1.fm/costadelmarchillout_mobile_mp3 | chillout | https://ie.radio.net/300/costadelmar.png |
 ```
 
-Rules: `id`/`name`/`stream_url` are required; `stream_url` must be `http(s)`; `tags` optional (comma-separated, or `none`); `image_url`/`genre` optional. Imports **merge by `id`** (same id → replace, new id → add).
+Rules: `id`/`name`/`stream_url` are required; `id` must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` (letters, digits, `-`, `_`, `.`, max 64); `stream_url` must be `http(s)`; `tags` optional (comma-separated, or `none`); `image_url`/`genre` optional. Imports **merge by `id`** (same id → replace, new id → add); a row importing the built-in fallback-station id (`1fm-costa-del-mar`) is skipped — the fallback cannot be replaced by an import (edit it in the form instead).
 
 ## localStorage keys (`orp_`-prefixed only)
 
-| Key             | Purpose                              |
-|-----------------|--------------------------------------|
-| `orp_stations`  | The station list (array)             |
-| `orp_default_id`| Pinned default station id            |
-| `orp_hidden`    | Recently removed stations (UNDO)     |
-| `orp_volume`    | Last volume (0–1)                    |
-| `orp_sync_time` | Last playlist import timestamp       |
+| Key                | Purpose                                        |
+|--------------------|------------------------------------------------|
+| `orp_stations`     | The station list (array)                       |
+| `orp_default_id`   | Pinned default station id                      |
+| `orp_last_station` | Last-played station id (boot selection)        |
+| `orp_hidden`       | Recently removed stations (UNDO)               |
+| `orp_volume`       | Last volume (0–1)                              |
+| `orp_sync_time`    | Last playlists-fetch timestamp (persisted, shown in the Playlists modal) |
+| `orp_shuffle_mode`  | Shuffle mode minutes (0 / 5 / 10 / 30 / 60)   |
 
 The app **never** calls `localStorage.clear()` and only ever reads/writes `orp_*` keys.
 
