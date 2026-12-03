@@ -1,6 +1,6 @@
-# Online Radio Player — Development Spec (current-state snapshot)
+# Online Radio Player — Development Spec
 
-> **Purpose of this file:** complete description of the app **as currently implemented** (shipping state). It is the successor/snapshot of `spec.md` v1.2 (the original owner-agreed development prompt). Where the two differ, **this file describes what the code actually does**; `spec.md` is kept unchanged as the comparison baseline. Section numbering mirrors v1.2 (§1–§8 keep their positions); v1.2's §9 Backlog, §10 Conventions and §11 Acceptance checklist shift to §11/§12 + Appendices, freeing §9 for the new Security/Accessibility section.
+> **Purpose of this file:** complete, self-contained description of the app **as currently implemented** (shipping state) — the single source of truth for how the app behaves: UI, data model, engines, hard constraints, security posture, and verified acceptance points.
 
 | | |
 |---|---|
@@ -10,26 +10,7 @@
 | **Hosting (GitHub Pages)** | https://jnrobox.github.io/onlineradioplayer/ |
 | **Design-language reference (sibling app)** | https://jnrobox.github.io/radio-youtube/ |
 | **Data backend for import** | YouTube — user's own **unlisted** playlists, name prefix `OnlineRadioPlayer)` |
-| **Spec version / date** | **v1.3 — 2026-12-03** (current-state snapshot of commit `ef30310`, audited against spec.md v1.2) |
-
-## 0. Summary of divergences vs spec.md v1.2
-
-1. **§3.4 Visualizer** — implemented as a `setInterval` (~66 ms) hybrid driver, not rAF; analyser bands are log-spaced with per-band gain/gamma/headroom; bars 10–40 px in a 40 px container; a sine-wave fallback runs whenever the analyser is unavailable/suspended (iOS). v1.2's backlog item "real-visualizer FFT band mapping" is **done**.
-2. **§3.6 iOS volume** — slider is **shown at MAX, disabled + dimmed** (v1.2 said hide the row; superseded by owner decisions 2026-12-03).
-3. **§3.7 rows** — every row carries star + **edit pencil + trash** buttons (v1.2 spec'd edit/remove on the sheet); rows/labels are fully **keyboard-accessible**; actions run via event delegation reading ids from `dataset` (no inline handlers).
-4. **§4.2 `orp_hidden`** — stores **full station objects** and is the 5-s-UNDO store; it does **not** block re-imports (v1.2's id-list "never resurrected" guard was **not implemented**).
-5. **§4.2 stations have NO `auto` field** — v1.2's `auto:true` import marker and the §6.5 "YouTube wins over manual" rule were **not implemented**.
-6. **§4.5 Edit** — the id of an existing station **cannot be changed at all** (v1.2 allowed changes that stayed unique).
-7. **§4.5 Reset to default** — keeps the **DEFAULT station** (not always the fallback), **sets** `orp_default_id` to it, preserves removed stations in `orp_hidden` for a batched UNDO (v1.2 said wipe to fallback + clear keys).
-8. **§4.3 boot reseed** — reseeds the fallback only when the `orp_stations` key is **missing** (v1.2 said missing/empty/corrupt); a corrupt or empty list boots to an empty (still usable) list.
-9. **§5 elapsed / errors** — elapsed is `M:SS` under 1 h and `H:MM:SS` at/over 1 h (v1.2: mm:ss); play-error toasts mention **CORS** as a possible cause.
-10. **§6.3/§6.5 import UI** — result is a toast "Imported N station(s)"; the v1.2 `(u updated, s skipped, h hidden)` summary line was **not implemented** (counts go to the console). `orp_sync_time` is saved on the successful **playlists fetch** (not on import), shown in the modal and restored across reloads.
-11. **§7 pack parser** — **strict, all-or-nothing**: any invalid row rejects the whole pack with a status error. v1.2 leniencies (`#`-comment skipping beyond the header, stream/genre **swap auto-fix**, skip-and-count of invalid rows, duplicate-id counting) were **not implemented**. Ids are charset-validated (`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`).
-12. **§7/§6.5 fallback guard** — an import row whose id equals `1fm-costa-del-mar` is **skipped**; imports can never replace the built-in fallback (the form is the sanctioned way to edit it).
-13. **§8 ICY** — polls every **5 s** (v1.2: 30 s), per-request abort **6 s** (v1.2: 8 s), byte window `metaint*2+256`, title regex tolerates escaped `\'` and un-escapes; 2-strike stop; strikes reset per station switch.
-14. **NEW hard constraint (§2.7): CORS** — streams must send `Access-Control-Allow-Origin`; without it **playback itself fails** (the `<audio>` tag is `crossOrigin="anonymous"`), not merely metadata/visualizer.
-15. **File set (§2.2)** — `res/` ships exactly 3 assets (`favicon.ico`, `speaker1.png` default cover, `speaker2.png` icons); the unused `radio1.*`, `soundwave1.*`, `speaker1.mp4` (~1.17 MB) were removed 2026-12-03. Plus the `src/_build_version_*.txt` marker and the gh-pages mirror workflow.
-16. **Global keyboard/UX (§9, §12)** — Escape closes modals; Space toggles play only when not typing, no modal is open and the event was not already consumed; charset-first `<head>`; app title shows the version for 10 s then settles.
+| **Spec version / date** | **v1.3 — 2026-12-03** (describes the app as of commit `ef30310`) |
 
 ## 1. Overview
 
@@ -43,7 +24,7 @@ A one-page static web app that plays live internet radio streams, shows the **re
 ## 2. Hard technical constraints
 
 1. **Pure static hosting** on GitHub Pages (the `Deploy main to gh-pages` workflow mirrors the repo to the `gh-pages` branch on every push to `main`; Pages publishes it). No server, no build step, no bundler, no npm.
-2. **File set:** `index.html` (the entire app — UI, logic and the hardcoded fallback const); `README.md`, `spec.md` (v1.2 baseline), `new_spec.md` (this file); `res/favicon.ico`, `res/speaker1.png` (default cover + onerror fallback), `res/speaker2.png` (tab/apple icons); `src/_build_version_<YYYYMMDD_HHMMSS>.txt` (empty build marker, exactly one); `.github/workflows/deploy.yml`. Editor debug config (`.vscode/`) is workspace-local, git-ignored.
+2. **File set:** `index.html` (the entire app — UI, logic and the hardcoded fallback const); `README.md`, `new_spec.md` (this file); `res/favicon.ico`, `res/speaker1.png` (default cover + onerror fallback), `res/speaker2.png` (tab/apple icons); `src/_build_version_<YYYYMMDD_HHMMSS>.txt` (empty build marker, exactly one); `.github/workflows/deploy.yml`. Editor debug config (`.vscode/`) is workspace-local, git-ignored.
 3. **Tailwind CDN + Google Fonts (Inter 400/600/800)** allowed (sibling does the same).
 4. **No Google Drive**, no Drive API, no server-side proxy, no database.
 5. **YouTube access is read-only** (`https://www.googleapis.com/auth/youtube.readonly`); only the official Data API v3; never scrape YouTube HTML (CORS-blocked and fragile).
@@ -52,11 +33,12 @@ A one-page static web app that plays live internet radio streams, shows the **re
 8. **Injection-safe by construction (§9):** station ids are charset-validated at every entry point; user text is entity-escaped; no dynamic inline event handlers.
 
 Any new permission (scope, origin) not listed here requires a spec amendment.
+
 ## 3. UI specification
 
 One column, smartphone-first, styled after the sibling player's design DNA.
 
-### 3.1 Design tokens (as implemented)
+### 3.1 Design tokens
 
 | Token | Value |
 |---|---|
@@ -70,7 +52,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 | Scrollbars | 4 px slim custom scrollbars (thumb `#1e293b`, radius 10 px) |
 | Active list row | `color:#22d3ee; background:rgba(34,211,238,0.1); border-left:3px solid #22d3ee` |
 
-### 3.2 Layout, top → bottom (as implemented)
+### 3.2 Layout, top → bottom
 
 ```
 ┌────────────────────────────────┐
@@ -97,7 +79,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 - Single marquee line = **`station - artist - track`** when the ICY `StreamTitle` has a `" - "` split (first segment = artist, remainder = track); **`station - track`** without a split; just the **station name** when there is no metadata. The line always leads with the current station's name; Media Session title/artist update live from the same parse.
 - Pulsing cyan **LIVE dot** + `LIVE` micro-label + mono **elapsed counter** while streaming; `STOPPED` and hidden counter when idle. No seek bar or duration for live streams. Elapsed format: `M:SS` below one hour, `H:MM:SS` at/over one hour.
 
-### 3.4 Visualizer (as implemented)
+### 3.4 Visualizer
 - 5 vertical bars (cyan→blue→indigo→purple→pink), 4 px wide, rounded; heights 10–40 px with a 0.15 s CSS height transition, bottom-aligned in a 40-px (`h-10`) container.
 - **Driver:** one `setInterval` tick (~66 ms) — deliberately **not** `requestAnimationFrame` (iOS throttles rAF; the timer keeps the bars moving through every fallback state).
 - **Real mode:** `AnalyserNode` (fftSize 256, smoothing 0.8) fed by a `MediaElementAudioSourceNode` from the `<audio>` element; the AudioContext is attached lazily on first gesture and **re-unlocked on every pointerdown/touchstart/mousedown** (iOS suspends it outside gestures). Analysis: log-spaced band edges `[40, 150, 450, 1200, 4000, 11000]` Hz, per-band gain `[0.9, 1.0, 1.3, 1.7, 2.3]`, gamma 1.6, headroom 0.85; each tick blends 50/50 with the previous level.
@@ -110,17 +92,18 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 - **5 / 10 / 30 / 60** (cyan badge shows the number): additionally **auto-rotate** to a random station every N minutes **while playing**. The timer is re-armed on every play/selection and cleared on pause/stop.
 - Mode persists in `orp_shuffle_mode` (0/5/10/30/60) and is restored + badged on boot.
 - The badge is a small cyan pill overlaid at the top-right of the shuffle icon; hidden in just-shuffle mode.
+
 ### 3.5 Status system & undo
 - Bottom-center glass **toasts**: success (green) / error (red) / info (cyan), auto-hide 5 s (2.2 s for shuffle feedback), message truncates on overflow. Confirm dialogs: none anywhere except the native `window.confirm` in "Reset to default".
 - **Station remove → 5 s UNDO toast.** Undo re-appends the removed station; **if it was the pinned DEFAULT, the UNDO also restores the default pin**.
 - **Reset to default → batched UNDO toast**: restores every removed station (dedup on re-add) and clears them from `orp_hidden`. The default pin set by the reset is not rolled back (the kept station remains default) — restoring the previous default is a deliberate star-tap away.
 
 ### 3.6 Platform quirks
-- **iOS:** WebKit ignores `element.volume` (real level = device hardware buttons; unreadable by API). The slider stays **visible, forced to MAX, disabled + dimmed** (`aria-hidden`, not-allowed cursor) with an explanatory row tooltip — "app at full, your device controls loudness". Detection is a UA sniff (iPhone/iPad/iPod; plus iPad-as-Mac via `platform === 'MacIntel' && maxTouchPoints > 1`). The lock is re-applied after every stored-volume write so nothing can un-max it. (Supersedes v1.2's "hide the row".)
+- **iOS:** WebKit ignores `element.volume` (real level = device hardware buttons; unreadable by API). The slider stays **visible, forced to MAX, disabled + dimmed** (`aria-hidden`, not-allowed cursor) with an explanatory row tooltip — "app at full, your device controls loudness". Detection is a UA sniff (iPhone/iPad/iPod; plus iPad-as-Mac via `platform === 'MacIntel' && maxTouchPoints > 1`). The lock is re-applied after every stored-volume write so nothing can un-max it.
 - **Autoplay policy:** the boot station (last played or default) attempts `play()` on load; `NotAllowedError` → info toast "Press Play to resume…", never an error. The AudioContext is (re)unlocked inside user gestures (§3.4).
 - **Mobile browser chrome:** `100dvh`-based card caps (§3.1) keep the pinned Add row visible above dynamic toolbars.
 
-### 3.7 STATIONS list — row anatomy & interactions (as implemented)
+### 3.7 STATIONS list — row anatomy & interactions
 
 ```
 [ thumbnail ]  Station Name        ★ ✎ ✕
@@ -145,6 +128,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
   5. **PASTE DESCRIPTION** fallback (§6.6) with a short instruction hint at the bottom.
   6. **DONE** / ✕ / backdrop / Escape close.
 - Empty/error states (§6.4): red status text with the error; nothing else changes.
+
 ## 4. Data model — localStorage list + hardcoded fallback
 
 ### 4.1 Hardcoded fallback (inside `index.html`)
@@ -165,17 +149,17 @@ const FALLBACK_STATION = {
 
 ### 4.2 localStorage keys (all `orp_`-prefixed; exactly these seven)
 
-| Key | Type | Meaning (as implemented) |
+| Key | Type | Meaning |
 |---|---|---|
-| `orp_stations` | array of station objects | The list in display/navigation order. Entry: `{id, name, stream_url, genre, image_url, tags[]}`. **No `auto` field exists** (v1.2's import marker was not implemented). |
+| `orp_stations` | array of station objects | The list in display/navigation order. Entry: `{id, name, stream_url, genre, image_url, tags[]}` — there is **no `auto` field** (no manual-vs-imported distinction is stored). |
 | `orp_default_id` | string (id) | The user-starred **DEFAULT** (§4.4). |
 | `orp_last_station` | string (id) | **Last selected station** — written on every `selectStation()`; on boot it takes precedence over the DEFAULT. |
-| `orp_hidden` | array of **station objects** | 5-s-UNDO store of removed stations (full objects). **Not consulted by imports** — a removed station CAN be resurrected by re-import (v1.2's guard not implemented). |
+| `orp_hidden` | array of **station objects** | 5-s-UNDO store of removed stations (full objects). **Not consulted by imports** — a removed station CAN be resurrected by re-import; a suppression guard is backlog (§11). |
 | `orp_volume` | number 0–1 | Persisted **slider position** (audio curve applied at runtime, §5.4); default 0.7. |
 | `orp_sync_time` | epoch ms | Timestamp of the last successful **playlists fetch** — persisted, shown in the modal, restored on boot (§6.3). |
 | `orp_shuffle_mode` | 0/5/10/30/60 | Shuffle mode (§3.4a); restored + badged on boot. |
 
-### 4.3 First run & boot sequence (as implemented)
+### 4.3 First run & boot sequence
 
 ```
 boot():
@@ -195,13 +179,13 @@ boot():
 ### 4.4 DEFAULT station (the ★ rule)
 - Tapping a row's ★ sets that station as DEFAULT: `orp_default_id = id`, toast "Default station: <name>"; exactly one filled star at any time; no un-starring. The DEFAULT is the boot fallback and the "Reset to default" target. Removing the pinned default clears the pin; the remove-UNDO restores it (§3.5).
 
-### 4.5 List mutations (as implemented)
+### 4.5 List mutations
 - **Add** (＋): validate — name required; id required + unique (auto-suggested kebab-case from the name) and must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,64}$`; stream url required http(s). Appends to `orp_stations`. Duplicates rejected with a toast.
 - **Edit** (✎): change fields in place; **the id is immutable** ("ID cannot be changed on an existing station"); reorder via ↑/↓ (array order = prev/next order, persisted live while the form is open).
 - **Remove** (✕): guards (fallback station, last remaining); splice + push the full object to `orp_hidden`; clear the default pin if it was the default; stop playback if it was playing; 5-s UNDO restores station + pin.
-- **Reset to default** (🗑 + confirm): the **default station** is kept (starred → fallback → first chain), `orp_default_id` is **SET** to it, every other station is soft-removed into `orp_hidden` (deduped), the kept station autoplays, and a batched UNDO restores the removed stations. (Differs from v1.2: never wipes to the raw fallback, never clears the pin/hidden.)
+- **Reset to default** (🗑 + confirm): the **default station** is kept (starred → fallback → first chain), `orp_default_id` is **SET** to it, every other station is soft-removed into `orp_hidden` (deduped), the kept station autoplays, and a batched UNDO restores the removed stations (the kept station stays the pinned default).
 
-## 5. Playback engine (as implemented)
+## 5. Playback engine
 
 1. One hidden `<audio id="audio-player" crossOrigin="anonymous" preload="none">`; `isPlaying` is driven ONLY by the element's `playing`/`pause` events — every UI element (icon, LIVE, elapsed timer, ICY poller, shuffle timer, visualizer) hooks that single state.
 2. Station click / prev / next / shuffle → stop current (pause + ICY reset), set `currentStationId`, persist `orp_last_station`, re-render, then set `src` + `load()` + `play()`.
@@ -210,17 +194,18 @@ boot():
 5. **Media Session API:** station name/genre/artwork on selection; title/artist updated live from StreamTitle; play/pause/previoustrack/nexttrack handlers.
 6. No seek bar for live streams; the elapsed counter behaves per §3.3.
 7. Global **Space** toggles play/stop — suppressed when typing in a field, while any modal is open, or when the key event was already consumed by a focused control (§9). **Escape** closes any open modal.
+
 ## 6. YouTube import (PLAYLISTS)
 
 ### 6.1 Where the data lives — the user's own **unlisted** playlists whose title starts with `OnlineRadioPlayer)`. Each playlist's **description holds the §7 station file** ("station pack"). Unlisted is the required privacy level. The app never writes to YouTube.
 
-### 6.2 Auth (as implemented)
+### 6.2 Auth
 - Google Identity Services **OAuth2 token client**: inject `https://accounts.google.com/gsi/client` (injected at boot; a reload-friendly retry loop waits for it), `google.accounts.oauth2.initTokenClient` + `requestAccessToken`, read `resp.access_token` in the callback. Short-lived token (~1 h); request fresh per session; persist nothing auth-related except `orp_sync_time` (fetch timestamp).
 - Scope: `https://www.googleapis.com/auth/youtube.readonly` only.
-- Client ID: dedicated const `GOOGLE_CLIENT_ID` at the top of index.html. (`google.accounts.id.getToken` — the wrong API v1.2 warned about — is genuinely not used anywhere.)
+- Client ID: dedicated const `GOOGLE_CLIENT_ID` at the top of index.html. (Use `google.accounts.oauth2.initTokenClient` — the GSI **Identity** `id.getToken` API does not provide scoped OAuth tokens and is not used anywhere.)
 - No client ID configured → status "No Google Client ID configured — paste the description instead." (the paste path still works).
 
-### 6.3 Import flow (as implemented)
+### 6.3 Import flow
 
 ```
 click PLAYLISTS → startSync → GSI popup (silent re-consent while the Google session is live)
@@ -236,16 +221,17 @@ click PLAYLISTS → startSync → GSI popup (silent re-consent while the Google 
 
 ### 6.4 Empty & error states — no prefix match → instructional hint (also permanently in the modal); sign-in/API errors → red status text; GSI still loading → the retry loop, then "refresh the page". Nothing else changes on failure.
 
-### 6.5 Merge semantics (as implemented)
+### 6.5 Merge semantics
 For each parsed row `ns`:
 - `ns.id === FALLBACK_STATION.id` (`1fm-costa-del-mar`) → **skip** (counted as skipped, console-logged) — an import can never replace the built-in fallback;
 - `ns.id` already exists in the local list → **replace** that entry with the row (import wins, including over manual in-app edits);
 - otherwise → **append**.
 Counts (added/replaced/skipped) go to the console; the user sees an "Imported N station(s)" toast.
-**Not implemented from v1.2:** the `auto:true` manual-vs-imported distinction, the `orp_hidden` resurrection guard, and the per-row `(u updated, s skipped, h hidden)` status counts.
+Out of scope / backlog (§11): an `auto` manual-vs-imported distinction, an `orp_hidden` re-import suppression guard, and per-row status counts in the UI.
 
 ### 6.6 PASTE DESCRIPTION — textarea in the modal; identical §7 parser + §6.5 merge; zero network, zero OAuth. It is the offline/dev-test path.
-## 7. Station text format (v:1) — NORMATIVE (as implemented: strict, all-or-nothing)
+
+## 7. Station text format (v:1) — NORMATIVE (strict, all-or-nothing)
 
 ```
 v:1
@@ -260,9 +246,9 @@ v:1
 4. Data rows: split on `|`, trim every column; values must never contain `|`.
 5. Columns by position: `id`, `name`, `stream_url` required (minimum 3 columns); `genre`, `image_url`, `tags` optional trailing. Empty/`none` image → default cover `res/speaker1.png` (also the render-time onerror fallback); `tags` comma-separated, `none`/empty → `[]`.
 6. Validation: `id` must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` (injection-safe charset, 64 max — enforced identically in the Add/Edit form); `name` and `stream_url` required; `stream_url` must start with http(s).
-7. **Any invalid row rejects the whole pack** with a status error naming the offending row — nothing is imported. (v1.2's leniencies — general `#`-comment skipping, stream/genre swap auto-fix, skip-and-count of invalid rows, duplicate-id counting — are **not implemented**; duplicate ids inside one pack effectively resolve last-wins via the replace merge.)
+7. **Any invalid row rejects the whole pack** with a status error naming the offending row — nothing is imported. There are no leniencies (no general `#`-comment skipping, no swap auto-fix, no skip-and-count); duplicate ids inside one pack effectively resolve last-wins via the replace merge (§6.5).
 
-## 8. Now-playing — ICY in-band metadata engine (as implemented)
+## 8. Now-playing — ICY in-band metadata engine
 
 1. Polls **only while playing**, every **5 s** per station; per-request abort timeout **6 s**; redundant restarts for the same URL are skipped; strike/title state resets on every station change and stop.
 2. `fetch(stream_url, { headers: { 'Icy-MetaData': '1' }, cache: 'no-store' })` → read `icy-metaint` from the response (the station's first non-zero value is remembered for the poll session). No metaint / CORS-unreadable → strike.
@@ -274,10 +260,11 @@ v:1
 ### 8.1 Known-good probes (dev verification) — `https://strm112.1.fm/costadelmarchillout_mobile_mp3` → `audio/mpeg`, `icy-metaint: 16000`, live StreamTitle; `chilloutlounge_mobile_mp3` / `deephouse_mobile_mp3` same mechanism; pcradio/laut.fm/mediaonline typically no-CORS → strike path.
 
 ### 8.2 TEST STREAM (station form) — one-shot with a 5 s abort: reachable → `OK · HTTP n · icy-metaint=m · content-type`; HTTP error → red status with the code; network/timeout → "may be blocked by CORS / unreachable". Acts as preflight for the §2.7 CORS requirement.
-## 9. Security, accessibility & platform guards (new since v1.2)
+
+## 9. Security, accessibility & platform guards
 
 - **Station ids are charset-validated** at both entry points (form save, pack parser): `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` — ids can never carry markup, quotes or parentheses.
-- **No dynamic inline event handlers:** station-row actions are event-delegated on the list container; the id is read from `row.dataset.id`, never string-interpolated (the 2026-12-03 review removed the last inline `onclick="'…'"` interpolations — a pack-supplied id of the form `x');alert(1);('` is now rejected at parse AND cannot execute).
+- **No dynamic inline event handlers:** station-row actions are event-delegated on the list container; the id is read from `row.dataset.id`, never string-interpolated (there are no `onclick="'…'"`-style interpolations in row markup — a pack-supplied id of the form `x');alert(1);('` is rejected at parse and could not execute anyway).
 - **User-controlled text is entity-escaped** (`escapeHtml`) for every name/genre/title interpolated into markup; element attributes are set via DOM APIs.
 - **Keyboard access:** station rows (`role="button"`, `tabindex="0"`, Enter/Space = play), real `<button>`s for star/pencil/trash, PLAYLISTS label activation, modal-aware Space toggle, Escape-to-close.
 - **Accessibility labels:** aria-label on the volume slider; the iOS lock sets `aria-hidden`/`aria-readonly`; station rows and action buttons carry descriptive labels.
@@ -296,12 +283,12 @@ v:1
 4. External scripts: Google Fonts, Tailwind CDN, GSI client (injected dynamically). The YouTube IFrame API is NOT used.
 5. `<meta charset="UTF-8">` is the first element of `<head>`, before any script. DOM ids are kebab/camelCase consistent with the owner's apps (`audio-player`, `station-container`, `volume-slider`, …).
 6. Housekeeping: exactly one empty `src/_build_version_<YYYYMMDD_HHMMSS>.txt` marker (timestamp = last code change); task audit log in `.cline/CHANGELOG.md`; `.backups/` keeps only the 20 most recent task backups.
+
 ## 11. Backlog (explicitly NOT in the current build)
 - Export/Import: backup links (`#s=<base64>`), QR transfer between devices, file download/upload.
 - Tag-based filter for the station list (tags are parsed already).
-- Per-station source attribution badge (imported-from-which-playlist/date), the `auto` vs manual distinction, and the v1.2 `orp_hidden` re-import suppression guard — all deferred (data-model changes; would require a spec amendment).
+- Per-station source attribution badge (imported-from-which-playlist/date), the `auto` vs manual distinction, and an `orp_hidden` re-import suppression guard — deferred (data-model changes; would require a spec amendment).
 - PWA manifest + offline shell; localization (UA/RU).
-- (Implemented since v1.2 and therefore removed from this backlog: real-visualizer FFT band mapping; keyboard/a11y; sync-time persistence; UNDO default-pin restore; modal-aware Space toggle; the §9 security hardening.)
 
 ## 12. Acceptance checklist (current build — verified 2026-12-03, commit ef30310)
 - [x] `index.html` loads at https://jnrobox.github.io/onlineradioplayer/; all inline scripts pass `node --check`; no `stations.json` fetch anywhere (the file does not exist).
@@ -320,12 +307,12 @@ v:1
 - [x] **No dynamic inline handlers in the source** (grep-clean); only `orp_` keys written; `localStorage.clear()` never called.
 - [x] **Automated regression harness** (vm with Android + iPhone UA profiles, stubbed DOM/localStorage): boot, iOS re-lock, delegation wiring, merge guard, parser rejection, sync-time restore, UNDO pin restore, bar-height caps, time-format boundary, entity escaping — **41/41 assertions pass**.
 
-## Appendix A — Verified reference data (2026-11-27; unchanged)
+## Appendix A — Verified reference data (2026-11-27)
 **Test playlist:** https://youtube.com/playlist?list=PLQB0RUCGi_0k — `OnlineRadioPlayer) Default playlist` (unlisted); description = the §7 sample (contains an accidental double-space after field 2 — the trim handles it; kept as a parsing regression case).
 **Streaming facts:** direct playable `<audio>` URL `https://strm112.1.fm/costadelmarchillout_mobile_mp3` (`audio/mpeg`, 256 kbps, CORS `*`); ICY: request header `Icy-MetaData: 1` (allowed by 1.FM's CORS), response `icy-metaint: 16000`, block layout `[16000B audio][len][len×16B metadata]`, payload `StreamTitle='Artist - Track';StreamUrl='';StreamArtwork='';`. Plain `<audio>` playback sends no `Icy-MetaData` — the poller runs as a separate short-lived connection.
 
 ## Appendix B — File set & assets (current)
-- `index.html` (~1150 lines) — the entire app; `README.md` (user doc); `spec.md` (v1.2 baseline, kept for divergence review); `new_spec.md` (this file).
+- `index.html` (~1150 lines) — the entire app; `README.md` (user doc); `new_spec.md` (this file).
 - `res/`: `favicon.ico` (tab icon), `speaker1.png` (default cover + onerror fallback), `speaker2.png` (tab + apple-touch icon). The unused media `radio1.png/mp4`, `soundwave1.png/mp4`, `speaker1.mp4` (~1.17 MB total) were removed on 2026-12-03 (never referenced; they only bloated the mirror).
 - `src/_build_version_20261203_170845.txt` — empty build marker (one file).
 - `.github/workflows/deploy.yml` — "Deploy main to gh-pages" mirror on push to `main`; GitHub Pages publishes the mirror.
@@ -333,4 +320,4 @@ v:1
 ## Appendix C — Reserved ids
 - `1fm-costa-del-mar` — the built-in fallback AND the owner's YouTube test row. No other station may hold it: the Add form rejects a duplicate id, the pack parser accepts but the merge **skips** that row, and `removeStation` refuses to remove the built-in entry (editing its fields via the form is the sanctioned change path).
 
-*End of current-state spec (v1.3). Generated 2026-12-03 from commit `ef30310`; pairs with `spec.md` v1.2 for divergence review.*
+*End of spec (v1.3) — describes commit `ef30310`, verified 2026-12-03.*
