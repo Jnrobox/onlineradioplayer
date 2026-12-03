@@ -49,12 +49,12 @@
         .star-btn, .row-btn { transition: color 0.15s ease, opacity 0.15s ease; }
     </style>
 </head>
-<body class="flex items-center justify-center min-h-screen p-4">
+<body class="flex items-center justify-center min-h-dvh p-4">
 
     <!-- Hidden live-stream audio player -->
     <audio id="audio-player" crossOrigin="anonymous" preload="none"></audio>
 
-    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 aspect-[1/2] max-h-[640px] md:max-h-[730px] shadow-2xl border border-white/10 flex flex-col">
+    <div class="glass p-6 rounded-[2.5rem] w-80 md:w-96 aspect-[1/2] max-h-[calc(100dvh-1.5rem)] md:max-h-[730px] shadow-2xl border border-white/10 flex flex-col">
         <!-- Visualizer -->
         <div class="text-center">
             <div id="visualizer" class="flex justify-center items-end space-x-1 h-10 mb-5">
