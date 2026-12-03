@@ -101,10 +101,11 @@
             </button>
         </div>
 
-        <!-- Volume row (hidden on iOS) -->
+        <!-- Volume row: interactive slider on desktop/Android; on iOS a display-only "Device volume" indicator (WebKit ignores element.volume) -->
         <div id="volume-row" class="flex items-center space-x-3 px-4 mb-7">
             <svg class="text-gray-500" width="28" height="28" fill="currentColor" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z"/></svg>
             <input type="range" id="volume-slider" min="0" max="100" value="70" oninput="onVolumeInput(this.value)" class="w-full h-1 bg-gray-800 rounded-lg appearance-none cursor-pointer">
+            <span id="volume-device-hint" class="hidden text-[11px] font-semibold tracking-wide text-gray-500 select-none">Device volume</span>
         </div>
 
         <!-- STATIONS / PLAYLISTS list area -->
@@ -282,10 +283,18 @@
         }
         function getCurrentStation() { const list = getStations(); return list.find(s => s.id === currentStationId) || null; }
 
-        // iOS: programmatic volume is ignored (WebKit), so hide the volume row (sibling does the same).
+        // iOS: WebKit ignores element.volume (hardware buttons only), so show a display-only "Device volume"
+        // indicator instead of an interactive slider. No web API can read the real system volume.
         (function detectIOS() {
             const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-            if (isIOS) { const v = document.getElementById('volume-row'); if (v) v.classList.add('hidden'); console.log('[Init] iOS detected - volume row hidden (use hardware volume buttons)'); }
+            if (!isIOS) return;
+            const row = document.getElementById('volume-row');
+            const slider = document.getElementById('volume-slider');
+            const hint = document.getElementById('volume-device-hint');
+            if (row) row.title = "Volume is controlled by your device's volume buttons";
+            if (slider) { slider.classList.add('hidden'); slider.disabled = true; slider.setAttribute('aria-hidden', 'true'); }
+            if (hint) hint.classList.remove('hidden');
+            console.log('[Init] iOS detected - volume shown as device-only indicator (use hardware volume buttons)');
         })();
 
         // ---- Which station is the effective default (defId, else fallback, else first) ----
