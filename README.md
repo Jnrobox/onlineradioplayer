@@ -1,5 +1,7 @@
 # Online Radio Player
 
+**Open the app:** https://jnrobox.github.io/onlineradioplayer/
+
 A **single-file, offline-capable live internet-radio player**. Open `index.html` in any modern browser — no build step, no backend, no bundler.
 
 - **Stack:** Vanilla JS (ES6) + Tailwind (CDN). Everything lives in `index.html`.
