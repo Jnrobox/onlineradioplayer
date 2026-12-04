@@ -10,14 +10,14 @@
 | **Hosting (GitHub Pages)** | https://jnrobox.github.io/onlineradioplayer/ |
 | **Design-language reference (sibling app)** | https://jnrobox.github.io/radio-youtube/ |
 | **Data backend for import** | YouTube — user's own **unlisted** playlists, name prefix `OnlineRadioPlayer)` |
-| **Spec version / date** | **v1.3 — 2026-12-03** (describes the app as of commit `ef30310`) |
+| **Spec version / date** | **v1.4 — 2026-12-04** (describes the app as of the Saved-Playlists model build) |
 
 ## 1. Overview
 
 A one-page static web app that plays live internet radio streams, shows the **real now-playing track** (parsed from ICY in-band stream metadata), and gives each user a **personal station list** with **no backend at all**.
 
-- The app ships with a single **hardcoded fallback station** (*1.FM - Costa Del Mar Chillout*). On first run it is the only station in the list and the DEFAULT.
-- Users build their own list by **importing from their own YouTube account**: any **unlisted playlist whose title starts with `OnlineRadioPlayer)`** works as an importable "station pack"; its **description text is the data file** (format §7), imported read-only.
+- The app ships with a single **hardcoded fallback station** (*1.FM - Costa Del Mar Chillout*). **Bootstrap-only**: it seeds the list on the first run, is then the pinned DEFAULT, and afterwards is an ordinary station — removable/editable like any other; the last-remaining-station guard (§4.5) is what keeps the app at ≥ 1 station.
+- Users build their own list from their own YouTube account: any **unlisted playlist whose title starts with `OnlineRadioPlayer)`** is synced into the **Saved Playlists window** (persisted store, §3.8); **tapping an entry appends its stations** — the playlist's **description text is the data file** (format §7), read-only.
 - The station list, the starred **DEFAULT** station and settings live in `localStorage` — the local list IS the database. No catalogue file exists; nothing is ever written to YouTube.
 - The app is independent from the sibling radio-youtube player: shared design language and GSI auth pattern only; no code, data, or key namespace shared.
 
@@ -28,7 +28,7 @@ A one-page static web app that plays live internet radio streams, shows the **re
 3. **Tailwind CDN + Google Fonts (Inter 400/600/800)** allowed (sibling does the same).
 4. **No Google Drive**, no Drive API, no server-side proxy, no database.
 5. **YouTube access is read-only** (`https://www.googleapis.com/auth/youtube.readonly`); only the official Data API v3; never scrape YouTube HTML (CORS-blocked and fragile).
-6. **localStorage namespace:** every key must start with `orp_` — exactly the seven of §4.2. `localStorage.clear()` is **never** called; the sibling's `radio_*` family is never touched (same-origin paths share storage).
+6. **localStorage namespace:** every key must start with `orp_` — exactly the eight of §4.2. `localStorage.clear()` is **never** called; the sibling's `radio_*` family is never touched (same-origin paths share storage).
 7. **Audio:** one hidden `<audio crossOrigin="anonymous" preload="none">`. **CORS is a hard requirement** — the stream server must send `Access-Control-Allow-Origin`; without it playback fails entirely (playback, ICY polling and Test Stream are all cross-origin requests).
 8. **Injection-safe by construction (§9):** station ids are charset-validated at every entry point; user text is entity-escaped; no dynamic inline event handlers.
 
@@ -62,7 +62,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 │ elapsed 12:34                 │  mono listening timer; no duration for live
 │ [⇄] [|◀] [ ⏵/⏹ ] [▶|] [🗑]   │  shuffle (5 modes + badge) · prev · play/stop · next · reset-to-default
 │ 🔈 ───────●──────────────      │  volume row (interactive; on iOS shown at MAX, disabled + dimmed, §3.6)
-│ STATIONS              PLAYLISTS│  STATIONS label · PLAYLISTS = keyboard-activatable import label
+│ STATIONS              PLAYLISTS│  STATIONS label · PLAYLISTS opens the Saved Playlists window (§3.8)
 │ ┌────────────────────────────┐│
 │ │ [img] Station Name  ★ ✎ ✕ ││  thumbnail; name; genre; star=default, pencil=edit, trash=remove
 │ └────────────────────────────┘│
@@ -73,7 +73,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 
 - Prev/next step through the **station list** (§4) with wrap-around; shuffle = 5 cycled modes (§3.4a).
 - Play/stop: main white circle (invert style) like sibling; the icon + LIVE/STOPPED state are driven by the audio element's own `playing`/`pause` events (`isPlaying` is the single source of truth).
-- **PLAYLISTS** opens the YouTube playlist picker/import modal (§3.8); **＋ ADD STATION** opens the station form (§3.7).
+- **PLAYLISTS** opens the **Saved Playlists** window (§3.8) — opening it never starts a sign-in; **＋ ADD STATION** opens the station form (§3.7).
 
 ### 3.3 Track info area
 - Single marquee line = **`station - artist - track`** when the ICY `StreamTitle` has a `" - "` split (first segment = artist, remainder = track); **`station - track`** without a split; just the **station name** when there is no metadata. The line always leads with the current station's name; Media Session title/artist update live from the same parse.
@@ -96,7 +96,7 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 ### 3.5 Status system & undo
 - Bottom-center glass **toasts**: success (green) / error (red) / info (cyan), auto-hide 5 s (2.2 s for shuffle feedback), message truncates on overflow. Confirm dialogs: none anywhere except the native `window.confirm` in "Reset to default".
 - **Station remove → 5 s UNDO toast.** Undo re-appends the removed station; **if it was the pinned DEFAULT, the UNDO also restores the default pin**.
-- **Reset to default → batched UNDO toast**: restores every removed station (dedup on re-add) and clears them from `orp_hidden`. The default pin set by the reset is not rolled back (the kept station remains default) — restoring the previous default is a deliberate star-tap away.
+- **Reset to default → batched UNDO toast**: restores every removed station (dedup on re-add), clears them from `orp_hidden`, and restores the cleared saved-playlists store + last-sync timestamp. The default pin set by the reset is not rolled back (the kept station remains default) — restoring the previous default is a deliberate star-tap away.
 
 ### 3.6 Platform quirks
 - **iOS:** WebKit ignores `element.volume` (real level = device hardware buttons; unreadable by API). The slider stays **visible, forced to MAX, disabled + dimmed** (`aria-hidden`, not-allowed cursor) with an explanatory row tooltip — "app at full, your device controls loudness". Detection is a UA sniff (iPhone/iPad/iPod; plus iPad-as-Mac via `platform === 'MacIntel' && maxTouchPoints > 1`). The lock is re-applied after every stored-volume write so nothing can un-max it.
@@ -112,22 +112,22 @@ One column, smartphone-first, styled after the sibling player's design DNA.
 
 - **Tap/click row** → play that station (row becomes the active cyan-highlighted entry; records `orp_last_station`).
 - **★** — set as **DEFAULT** (§4.4): saves `orp_default_id`, toast "Default station: <name>"; exactly one filled star at any time; no un-starring.
-- **✎** — opens the edit form (below). **✕** — remove with the 5 s UNDO toast. Hard guards: the **built-in fallback station cannot be removed**; the **last remaining station cannot be removed** (button disabled).
+- **✎** — opens the edit form (below). **✕** — remove with the 5 s UNDO toast. Hard guard: the **last remaining station cannot be removed** (button disabled). The fallback is an ordinary station once the list holds more than one.
 - Rows and the PLAYLISTS label are **keyboard-accessible**: rows are `role="button"` + `tabindex="0"` (Enter/Space plays); star/pencil/trash are real `<button>`s with native activation; all actions are **event-delegated** on the list container, ids read from `row.dataset` (§9).
 - **＋ ADD STATION** — pinned last row; opens the form for a new entry.
-- **Reset to default** (🗑 transport button): native confirm; keeps ONLY the effective default station, soft-removes the rest to `orp_hidden` (batched UNDO, §4.5).
+- **Reset to default** (🗑 transport button): native confirm (mentions both effects); keeps ONLY the effective default station, soft-removes the rest to `orp_hidden`, and **clears the saved playlists + last-sync store** (pristine first-start shape; batched UNDO restores both, §4.5).
 
 **Station form (glass modal, opens from ✎ or ＋):** fields `name`, `id` (kebab-case auto-suggested from the name on add; **immutable on edit**), `stream URL` (labelled "server must allow CORS"), **TEST STREAM** (§8.2), `genre`, `image URL`, `tags`, plus **Order** ↑/↓ (edit mode only, hidden at one-station). Save validation per §4.5. Close: ✕, Cancel, backdrop click, or Escape.
 
-### 3.8 PLAYLISTS modal (YouTube import)
-- Opens from the **PLAYLISTS** label (also Enter/Space). Glass modal, in order:
-  1. **Loading states** while OAuth + fetch run ("Waiting for Google sign-in…", "Fetching your playlists…"); GSI-not-loaded retry loop (20 × 500 ms) then "refresh the page" error.
-  2. **Status line** + **picker list**: one row per playlist whose title starts with `OnlineRadioPlayer)` (prefix stripped for display); status shows `N playlist(s) match "OnlineRadioPlayer)" (of M total)`.
-  3. **Last-sync** line under the modal title — timestamp of the last successful playlists fetch, persisted in `orp_sync_time` and restored on every load (§6.3).
-  4. **Tapping a row imports immediately** (parse §7 → merge §6.5) → status line `Imported N station(s) from "<title>"` + success toast; the modal stays open so several packs can be imported.
-  5. **PASTE DESCRIPTION** fallback (§6.6) with a short instruction hint at the bottom.
-  6. **DONE** / ✕ / backdrop / Escape close.
-- Empty/error states (§6.4): red status text with the error; nothing else changes.
+### 3.8 PLAYLISTS modal — the "Saved Playlists" window
+- Opens from the **PLAYLISTS** label (also Enter/Space). Glass modal titled **Saved Playlists**. Opening it **never triggers OAuth** — it renders the persisted saved-playlists store (`orp_playlists`) + the status line.
+- **Status line** (`#pl-status`): `Last sync: <ts>` (from `orp_sync_time`) on open; in-flight states ("Waiting for Google sign-in…", "Syncing playlists from your account…") during a sync; `Synced: N playlist(s) match "OnlineRadioPlayer)" (of M total)` after a sync; red error text on failures (§6.4).
+- **List** (`#pl-picker`): one row per saved playlist — icon + clean title (prefix stripped) + a trash button. Empty state (first start / all entries deleted): "No saved playlists yet". Rows are `role="button"` + Enter/Space = import; the trash is a real `<button>`; all actions are event-delegated on the container, ids read from `row.dataset` (§9).
+- **SYNC FROM YOUTUBE** button (the only OAuth trigger): GSI token client → fetch `mine=true` playlists (paginated) → filter `OnlineRadioPlayer)` prefix → merge into `orp_playlists` (update-by-id + add-missing; YouTube wins for synced entries) → save `orp_sync_time` → re-render. GSI-not-loaded retry loop (20 × 500 ms) then "refresh the page" error. Entries deleted locally come back on the next sync.
+- **Tap a row = import now**: the description is parsed (§7) and merged (§6.5) with zero network → status `Imported N station(s) from "<title>"` + success toast; the modal closes so the appended stations are visible.
+- **Trash on a row = local delete** (`deleteSavedPlaylist`): removed from `orp_playlists` only — never touches YouTube and never removes already-imported stations.
+- **PASTE DESCRIPTION** fallback (§6.6) below the sync button.
+- **DONE** / ✕ / backdrop / Escape close.
 
 ## 4. Data model — localStorage list + hardcoded fallback
 
@@ -144,30 +144,34 @@ const FALLBACK_STATION = {
 };
 ```
 
-- The ONLY station the app knows out of the box; on **first run** it is the single list entry and the DEFAULT. It **cannot be removed** and **cannot be replaced by an import** (§6.5 guard), but its fields can be edited via the form (a deliberate user action).
-- Its id intentionally matches the owner's YouTube test row (Appendix A), so importing the test playlist hits the skip-guard instead of duplicating.
+- Bootstrap-only: on **first run** it is the single list entry and is **pinned as the DEFAULT** (`orp_default_id` is set explicitly at seeding). Afterwards it is an ordinary station — removable and replaceable-by-import like any other; only the last-station guard (§4.5) protects the list from emptying, and its fields can be edited via the form (a deliberate user action).
+- Its id intentionally matches the owner's YouTube test row (Appendix A); an import containing it **replaces** that row by id (§6.5) — still exactly one entry, never a duplicate.
 
-### 4.2 localStorage keys (all `orp_`-prefixed; exactly these seven)
+### 4.2 localStorage keys (all `orp_`-prefixed; exactly these eight)
 
 | Key | Type | Meaning |
 |---|---|---|
 | `orp_stations` | array of station objects | The list in display/navigation order. Entry: `{id, name, stream_url, genre, image_url, tags[]}` — there is **no `auto` field** (no manual-vs-imported distinction is stored). |
+| `orp_playlists` | array of playlist objects | **Saved Playlists window store** (§3.8): every synced `OnlineRadioPlayer)` playlist as `{id, title, description}`. Cleared by reset (§4.5), restored on UNDO; local deletes return on the next sync. |
 | `orp_default_id` | string (id) | The user-starred **DEFAULT** (§4.4). |
 | `orp_last_station` | string (id) | **Last selected station** — written on every `selectStation()`; on boot it takes precedence over the DEFAULT. |
 | `orp_hidden` | array of **station objects** | 5-s-UNDO store of removed stations (full objects). **Not consulted by imports** — a removed station CAN be resurrected by re-import; a suppression guard is backlog (§11). |
 | `orp_volume` | number 0–1 | Persisted **slider position** (audio curve applied at runtime, §5.4); default 0.7. |
-| `orp_sync_time` | epoch ms | Timestamp of the last successful **playlists fetch** — persisted, shown in the modal, restored on boot (§6.3). |
+| `orp_sync_time` | epoch ms | Timestamp of the last successful **sync from YouTube** — persisted, shown in the window status line on open; cleared with the playlists by reset, restored on UNDO (§6.3). |
 | `orp_shuffle_mode` | 0/5/10/30/60 | Shuffle mode (§3.4a); restored + badged on boot. |
 
 ### 4.3 First run & boot sequence
 
 ```
 boot():
-  1. if localStorage.orp_stations is MISSING (key absent) → seed list = [ FALLBACK_STATION ]
+  1. if localStorage.orp_stations is MISSING (key absent) → seed list = [ FALLBACK_STATION ] AND pin it
+     (orp_default_id = 1fm-costa-del-mar — the fallback is the DEFAULT at the beginning).
      (a corrupt/unparseable value reads as an empty list and boots empty — no reseed)
+     `orp_playlists` is never seeded — the Saved Playlists window starts empty (§3.8).
   2. volume: apply stored orp_volume to <audio> (progressive curve) and to the slider;
      on iOS force the slider back to MAX/disabled (the lock can't be overridden)
-  3. render the station list; restore orp_shuffle_mode + badge; restore orp_sync_time display
+  3. render the station list; restore orp_shuffle_mode + badge (the Saved Playlists status line
+     is composed on window open, §3.8 — nothing sync-related to restore here)
   4. bind global events; inject the GSI client
   5. bootStation = last station (id present in list)
                     || effective default = starred default → fallback-if-in-list → first entry
@@ -182,8 +186,8 @@ boot():
 ### 4.5 List mutations
 - **Add** (＋): validate — name required; id required + unique (auto-suggested kebab-case from the name) and must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,64}$`; stream url required http(s). Appends to `orp_stations`. Duplicates rejected with a toast.
 - **Edit** (✎): change fields in place; **the id is immutable** ("ID cannot be changed on an existing station"); reorder via ↑/↓ (array order = prev/next order, persisted live while the form is open).
-- **Remove** (✕): guards (fallback station, last remaining); splice + push the full object to `orp_hidden`; clear the default pin if it was the default; stop playback if it was playing; 5-s UNDO restores station + pin.
-- **Reset to default** (🗑 + confirm): the **default station** is kept (starred → fallback → first chain), `orp_default_id` is **SET** to it, every other station is soft-removed into `orp_hidden` (deduped), the kept station autoplays, and a batched UNDO restores the removed stations (the kept station stays the pinned default).
+- **Remove** (✕): guard (last remaining station); splice + push the full object to `orp_hidden`; clear the default pin if it was the default; stop playback if it was playing; 5-s UNDO restores station + pin.
+- **Reset to default** (🗑 + confirm): the **default station** is kept (starred → fallback-if-in-list → first chain), `orp_default_id` is **SET** to it, every other station (the fallback included) is soft-removed into `orp_hidden` (deduped), **the saved playlists store + last-sync timestamp are cleared** (pristine first-start shape), the kept station autoplays, and a batched UNDO restores the removed stations AND the cleared playlists + sync time (the kept station stays the pinned default).
 
 ## 5. Playback engine
 
@@ -195,9 +199,9 @@ boot():
 6. No seek bar for live streams; the elapsed counter behaves per §3.3.
 7. Global **Space** toggles play/stop — suppressed when typing in a field, while any modal is open, or when the key event was already consumed by a focused control (§9). **Escape** closes any open modal.
 
-## 6. YouTube import (PLAYLISTS)
+## 6. Playlists — Saved Playlists window + YouTube sync
 
-### 6.1 Where the data lives — the user's own **unlisted** playlists whose title starts with `OnlineRadioPlayer)`. Each playlist's **description holds the §7 station file** ("station pack"). Unlisted is the required privacy level. The app never writes to YouTube.
+### 6.1 Where the data lives — the user's own **unlisted** playlists whose title starts with `OnlineRadioPlayer)`. Each playlist's **description holds the §7 station file** ("station pack"). Unlisted is the required privacy level. The app never writes to YouTube. All matches (with descriptions) are persisted in `orp_playlists`, so tapping an entry later imports with zero network.
 
 ### 6.2 Auth
 - Google Identity Services **OAuth2 token client**: inject `https://accounts.google.com/gsi/client` (injected at boot; a reload-friendly retry loop waits for it), `google.accounts.oauth2.initTokenClient` + `requestAccessToken`, read `resp.access_token` in the callback. Short-lived token (~1 h); request fresh per session; persist nothing auth-related except `orp_sync_time` (fetch timestamp).
@@ -205,28 +209,29 @@ boot():
 - Client ID: dedicated const `GOOGLE_CLIENT_ID` at the top of index.html. (Use `google.accounts.oauth2.initTokenClient` — the GSI **Identity** `id.getToken` API does not provide scoped OAuth tokens and is not used anywhere.)
 - No client ID configured → status "No Google Client ID configured — paste the description instead." (the paste path still works).
 
-### 6.3 Import flow
+### 6.3 Sync + import flow
 
 ```
-click PLAYLISTS → startSync → GSI popup (silent re-consent while the Google session is live)
+click PLAYLISTS → Saved Playlists window opens — NO OAuth, NO network:
+  renders orp_playlists + the "Last sync:" status line (empty state on first start)
+click SYNC FROM YOUTUBE → syncFromYouTube → GSI popup (silent re-consent while the Google session is live)
   → GET youtube/v3/playlists?part=snippet&mine=true&maxResults=50  (paginate via nextPageToken; Authorization: Bearer)
   → 401/403 → "YouTube auth failed (HTTP n) — check scopes / paste the description instead."
   → API error → red status with the message
-  → filter: title startsWith 'OnlineRadioPlayer)' → merge matches into the cached playlist list
-  → status: 'N playlist(s) match "OnlineRadioPlayer)" (of M total)'
-  → last-sync: save Date.now() to orp_sync_time + show it under the modal title (kept across reloads)
-  → picker rows (clean title = prefix stripped); tap a row → parse §7 → merge §6.5
-  → status 'Imported N station(s) from "<title>"' + success toast; modal stays open for more imports
+  → filter: title startsWith 'OnlineRadioPlayer)' → merge matches into orp_playlists
+    (update-by-id + add-missing; entries deleted locally come back here)
+  → status: 'Synced: N playlist(s) match "OnlineRadioPlayer)" (of M total)'; save Date.now() to orp_sync_time
+  → window rows (clean title = prefix stripped); tap a row → parse §7 (zero network) → merge §6.5
+  → status 'Imported N station(s) from "<title>"' + success toast; the modal closes
 ```
 
 ### 6.4 Empty & error states — no prefix match → instructional hint (also permanently in the modal); sign-in/API errors → red status text; GSI still loading → the retry loop, then "refresh the page". Nothing else changes on failure.
 
 ### 6.5 Merge semantics
 For each parsed row `ns`:
-- `ns.id === FALLBACK_STATION.id` (`1fm-costa-del-mar`) → **skip** (counted as skipped, console-logged) — an import can never replace the built-in fallback;
-- `ns.id` already exists in the local list → **replace** that entry with the row (import wins, including over manual in-app edits);
+- `ns.id` already exists in the local list → **replace** that entry with the row (import wins, including over manual in-app edits and over the fallback-station row — repeated imports stay duplicate-free);
 - otherwise → **append**.
-Counts (added/replaced/skipped) go to the console; the user sees an "Imported N station(s)" toast.
+Counts (added/replaced) go to the console; the user sees an "Imported N station(s)" toast.
 Out of scope / backlog (§11): an `auto` manual-vs-imported distinction, an `orp_hidden` re-import suppression guard, and per-row status counts in the UI.
 
 ### 6.6 PASTE DESCRIPTION — textarea in the modal; identical §7 parser + §6.5 merge; zero network, zero OAuth. It is the offline/dev-test path.
@@ -266,7 +271,7 @@ v:1
 - **Station ids are charset-validated** at both entry points (form save, pack parser): `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` — ids can never carry markup, quotes or parentheses.
 - **No dynamic inline event handlers:** station-row actions are event-delegated on the list container; the id is read from `row.dataset.id`, never string-interpolated (there are no `onclick="'…'"`-style interpolations in row markup — a pack-supplied id of the form `x');alert(1);('` is rejected at parse and could not execute anyway).
 - **User-controlled text is entity-escaped** (`escapeHtml`) for every name/genre/title interpolated into markup; element attributes are set via DOM APIs.
-- **Keyboard access:** station rows (`role="button"`, `tabindex="0"`, Enter/Space = play), real `<button>`s for star/pencil/trash, PLAYLISTS label activation, modal-aware Space toggle, Escape-to-close.
+- **Keyboard access:** station rows and saved-playlist rows (`role="button"`, `tabindex="0"`, Enter/Space), real `<button>`s for star/pencil/trash and the playlist trash, PLAYLISTS label activation, modal-aware Space toggle, Escape-to-close.
 - **Accessibility labels:** aria-label on the volume slider; the iOS lock sets `aria-hidden`/`aria-readonly`; station rows and action buttons carry descriptive labels.
 - **localStorage is quarantined:** only `orp_*` keys; `clear()` never called; every access try/catch-wrapped.
 - CORS openness is a hard playback requirement (§2.7) — surfaced via the form hint and the play-error toasts.
@@ -290,22 +295,22 @@ v:1
 - Per-station source attribution badge (imported-from-which-playlist/date), the `auto` vs manual distinction, and an `orp_hidden` re-import suppression guard — deferred (data-model changes; would require a spec amendment).
 - PWA manifest + offline shell; localization (UA/RU).
 
-## 12. Acceptance checklist (current build — verified 2026-12-03, commit ef30310)
+## 12. Acceptance checklist (current build — verified 2026-12-04, Saved-Playlists model)
 - [x] `index.html` loads at https://jnrobox.github.io/onlineradioplayer/; all inline scripts pass `node --check`; no `stations.json` fetch anywhere (the file does not exist).
-- [x] **First run:** exactly ONE station (1.FM fallback) with image + genre, selected; autoplay handled gracefully (info toast, not an error).
+- [x] **First run:** exactly ONE station (1.FM fallback, pinned as DEFAULT) with image + genre, selected; autoplay handled gracefully (info toast, not an error); the Saved Playlists window is empty ("No saved playlists yet") and never auto-syncs.
 - [x] Play/stop, prev/next with wrap-around; volume persists through the progressive curve.
 - [x] **Shuffle modes:** cycle just-shuffle → 5 → 10 → 30 → 60 with the badge; timed auto-rotate while playing; `orp_shuffle_mode` persists across reloads.
 - [x] **Last-station boot:** reload boots the last played station; `orp_last_station` saved; row highlighted.
 - [x] **DEFAULT star:** starred default boots when no last station; exactly one filled star; `orp_default_id` saved.
-- [x] **Remove:** 5-s UNDO; **the UNDO restores the default pin** when the removed station was the default; the fallback and the last remaining station cannot be removed.
+- [x] **Remove:** 5-s UNDO; **the UNDO restores the default pin** when the removed station was the default; the fallback is removable like any station once the list holds more than one; the last remaining station cannot be removed.
 - [x] **Keyboard/a11y:** rows + PLAYLISTS are keyboard-activatable; Space toggle suppressed while typing or with a modal open; Escape closes modals.
 - [x] **Parser security:** a pack row carrying an injected id (`x');alert(1);('`) rejects the whole import with an "invalid id" status.
-- [x] **PLAYLISTS:** importing the test playlist leaves exactly ONE `1fm-costa-del-mar` entry (skipped by the fallback guard — no duplicates); paste import works with no network; `orp_sync_time` shows and persists across reloads.
+- [x] **Saved Playlists (§3.8/§6):** opening PLAYLISTS triggers no OAuth/network; SYNC FROM YOUTUBE persists all `OnlineRadioPlayer)` matches (with descriptions) into `orp_playlists` + `orp_sync_time`; tapping an entry imports with zero network (merge by id — repeat taps duplicate-free, importing the test playlist leaves exactly ONE `1fm-costa-del-mar` entry); local delete is local-only (returns on the next sync); RESET TO DEFAULT clears the window + sync time; the batched UNDO restores stations AND playlists/sync time; paste import works with no network.
 - [x] **Now-playing:** fallback station shows `station - artist - track` within ~5 s; non-ICY/CORS stations degrade to the station name after 2 strikes; escaped-quote ICY titles parse.
 - [x] **Visualizer:** bars always animate on iOS (interval driver + sine fallback), analyser mode on CORS-open streams; bar heights fit the 40-px container.
 - [x] **iOS volume:** slider at MAX, disabled, aria-hidden + tooltip; lock survives boot; Android/desktop slider interactive at the stored position.
 - [x] **No dynamic inline handlers in the source** (grep-clean); only `orp_` keys written; `localStorage.clear()` never called.
-- [x] **Automated regression harness** (vm with Android + iPhone UA profiles, stubbed DOM/localStorage): boot, iOS re-lock, delegation wiring, merge guard, parser rejection, sync-time restore, UNDO pin restore, bar-height caps, time-format boundary, entity escaping — **41/41 assertions pass**.
+- [x] **Automated regression harness** (vm, stubbed DOM/localStorage): first-run seeding + explicit default pin, no-OAuth-on-open, sync→`orp_playlists` merge + sync time, network-free entry import (replace-by-id, no dupes), local delete + re-sync resurrection, fallback removable at >1, last-station guard, reset (default-only, playlists + sync time cleared, confirm text) and its UNDO (stations + playlists + sync time), parse rejection + modal-stays-open, XSS escaping of playlist titles, injection-id paste rejection, delegation wiring, `orp_*` key hygiene — **61/61 assertions pass**.
 
 ## Appendix A — Verified reference data (2026-11-27)
 **Test playlist:** https://youtube.com/playlist?list=PLQB0RUCGi_0k — `OnlineRadioPlayer) Default playlist` (unlisted); description = the §7 sample (contains an accidental double-space after field 2 — the trim handles it; kept as a parsing regression case).
@@ -318,6 +323,6 @@ v:1
 - `.github/workflows/deploy.yml` — "Deploy main to gh-pages" mirror on push to `main`; GitHub Pages publishes the mirror.
 
 ## Appendix C — Reserved ids
-- `1fm-costa-del-mar` — the built-in fallback AND the owner's YouTube test row. No other station may hold it: the Add form rejects a duplicate id, the pack parser accepts but the merge **skips** that row, and `removeStation` refuses to remove the built-in entry (editing its fields via the form is the sanctioned change path).
+- `1fm-costa-del-mar` — the boot-seeded fallback id (also the owner's YouTube test row). The Add form rejects a duplicate id; an import carrying it **replaces** the existing row by id (never a duplicate); the station is removable like any other once the list holds more than one (editing its fields via the form is the sanctioned change path).
 
-*End of spec (v1.3) — describes commit `ef30310`, verified 2026-12-03.*
+*End of spec (v1.4) — describes the Saved-Playlists model build, verified 2026-12-04.*

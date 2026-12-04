@@ -5,7 +5,7 @@
     <script>
         // For local debug use: python3 -m http.server 8000 (http://localhost:8000)
         const AppTitleStr = "Online Radio Player";
-        const AppVersionStr = "20261204_1";
+        const AppVersionStr = "20261204_2";
         const AppTitleVersionStr = AppTitleStr + " ver. " + AppVersionStr;
         console.log(AppTitleVersionStr);
         // On load, line 1 (app-label) + the tab show the versioned title, then settle to the plain app title after 10s.
@@ -111,7 +111,7 @@
         <div class="flex-grow overflow-hidden flex flex-col min-h-0">
             <div class="flex justify-between items-center mb-3 px-2">
                 <h2 class="micro-label">Stations</h2>
-                <h2 id="playlists-btn" onclick="openPlaylistsModal()" role="button" tabindex="0" class="micro-label cursor-pointer hover:text-cyan-400 transition" title="Import stations from your YouTube account">Playlists</h2>
+                <h2 id="playlists-btn" onclick="openPlaylistsModal()" role="button" tabindex="0" class="micro-label cursor-pointer hover:text-cyan-400 transition" title="Manage saved playlists — sync from your YouTube account">Playlists</h2>
             </div>
             <div id="station-container" class="flex-grow overflow-y-auto custom-scroll space-y-2 pr-2 min-h-0"></div>
             <!-- + ADD STATION (pinned) -->
@@ -173,26 +173,27 @@
         </div>
     </div>
 
-    <!-- PLAYLISTS modal (YouTube import + paste fallback) -->
+    <!-- PLAYLISTS modal: the "Saved Playlists" window (YouTube sync + paste fallback) -->
     <div id="playlists-modal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
         <div class="glass p-6 rounded-2xl w-80 max-h-[660px] flex flex-col">
             <div class="flex justify-between items-center mb-3">
-                <div>
-                    <h3 class="text-sm font-bold text-white">Playlists</h3>
-                    <p id="last-sync" class="text-[9px] font-mono text-gray-600 mt-0.5 truncate"></p>
-                </div>
+                <h3 class="text-sm font-bold text-white">Saved Playlists</h3>
                 <button onclick="closePlaylistsModal()" class="text-gray-400 hover:text-white" title="Close">
                     <svg width="20" height="20" fill="currentColor" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
                 </button>
             </div>
-            <div id="pl-status" class="text-[10px] font-mono text-gray-500 mb-2 text-center min-h-[14px]"></div>
+            <div id="pl-status" class="text-[10px] font-mono text-gray-500 mb-2 text-center min-h-[14px] truncate"></div>
             <div id="pl-picker" class="flex-grow overflow-y-auto custom-scroll space-y-2 mb-3 min-h-[56px]"></div>
+            <button onclick="syncFromYouTube()" id="sync-btn" class="w-full py-2 mb-2 bg-white/10 text-white rounded-lg text-xs font-bold hover:bg-white/20 transition flex items-center justify-center gap-2" title="Sign in with Google and (re)import ALL playlists whose title starts with 'OnlineRadioPlayer)' - entries deleted in this list come back on the next sync">
+                <svg width="14" height="14" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                Sync from YouTube ("OnlineRadioPlayer)")
+            </button>
             <div class="border-t border-white/10 pt-3 mb-3">
                 <span class="micro-label">Paste description</span>
                 <textarea id="paste-desc" class="field mt-2 h-20 resize-none font-mono text-[11px]" placeholder="v:1&#10;# id | name | stream_url | genre | image_url | tags&#10;my-station | Name | https://… | … | … | none"></textarea>
                 <button id="paste-import-btn" onclick="importPasted()" class="w-full mt-2 py-2 bg-white/10 text-gray-200 rounded-lg text-xs font-bold hover:bg-white/20 transition">Import Pasted</button>
             </div>
-            <p class="text-[9px] text-gray-600 leading-relaxed mb-3">Create an unlisted YouTube playlist named "OnlineRadioPlayer) my list" and paste your stations into its description (format §7). <span class="text-gray-500">Only id, name and stream_url are required — genre, image_url and tags are optional (trailing); an empty/omitted image uses the default cover.</span> Each description fits ~40+ stations.</p>
+            <p class="text-[9px] text-gray-600 leading-relaxed mb-3">"Sync from YouTube" saves every unlisted playlist whose title starts with <span class="text-gray-400">OnlineRadioPlayer)</span> into this list. Tap an entry to add its stations to your STATIONS list. Deleting an entry is local-only — it returns on the next sync. <span class="text-gray-500">Only id, name and stream_url are required — genre, image_url and tags are optional (trailing); an empty/omitted image uses the default cover.</span></p>
             <button id="pl-done-btn" onclick="closePlaylistsModal()" class="w-full py-2.5 bg-cyan-500/20 text-cyan-400 rounded-lg text-xs font-bold hover:bg-cyan-500/30 transition">Done</button>
         </div>
     </div>
@@ -215,7 +216,9 @@
         const GOOGLE_API_SCOPE = 'https://www.googleapis.com/auth/youtube.readonly';
         // Only unlisted playlists whose (trimmed) title starts with this prefix are importable "station packs".
         const PLAYLIST_PREFIX = 'OnlineRadioPlayer)';
-        // The ONLY station the app knows out of the box. On first run it is the single list entry and the DEFAULT.
+        // Bootstrap-only station: seeds the list ONLY on the first run (missing orp_stations) and is then the
+        // pinned DEFAULT. Afterwards it is an ordinary station — removable/editable like any other; the
+        // last-remaining-station guard is what keeps the app at >= 1 station (spec §4.5).
         const FALLBACK_STATION = {
             id: "1fm-costa-del-mar",
             name: "1.FM - Costa Del Mar Chillout",
@@ -242,8 +245,7 @@
         let shuffleTimer = null; // setTimeout handle for the shuffle auto-rotation
         let currentStationId = null;
         let formEditId = null;      // id of the station being edited (null = add new)
-        let playlistCache = [];    // {id,title,description} from the last YouTube fetch
-        let tokenClient = null;
+        // Saved playlists are persisted in localStorage (orp_playlists) — see the storage helpers below.
 
         // ---- localStorage access (ALL keys orp_-prefixed; NEVER call localStorage.clear()) ----
         function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
@@ -261,6 +263,11 @@
         function getVolume() { const v = parseFloat(lsGet('orp_volume')); return (isNaN(v) || v < 0 || v > 1) ? 0.7 : v; }
         function getSyncTime() { const t = parseInt(lsGet('orp_sync_time'), 10); return isNaN(t) ? 0 : t; }
         function saveSyncTime(t) { lsSet('orp_sync_time', String(t)); }
+        // Saved playlists (orp_playlists): every "OnlineRadioPlayer)"-prefixed YouTube playlist found by a sync,
+        // each with its full description so tapping an entry later needs no network. The Saved Playlists
+        // window renders from this store; Reset to Default clears it (§4.5).
+        function getSavedPlaylists() { try { const v = JSON.parse(lsGet('orp_playlists')); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+        function saveSavedPlaylists(list) { lsSet('orp_playlists', JSON.stringify(list)); }
         function getShuffleMode() { const v = parseInt(lsGet('orp_shuffle_mode'), 10); return SHUFFLE_MODES.indexOf(v) !== -1 ? v : 0; }
         function saveShuffleMode(mins) { lsSet('orp_shuffle_mode', String(mins)); }
 
@@ -859,7 +866,8 @@
 
         function addStation() { openStationForm(null); }
         function removeStation(id) {
-            if (id === FALLBACK_STATION.id) { showToast('The default fallback station cannot be removed', { type: 'error' }); return; }
+            // No fallback special-case: it is a bootstrap-only station (§4.1). The only hard guard is
+            // keeping at least one station in the list.
             const list = getStations();
             const idx = list.findIndex(function (s) { return s.id === id; });
             if (idx === -1) return;
@@ -885,21 +893,34 @@
             const list = getStations();
             const st = list.find(function (s) { return s.id === defId; });
             if (!st) { stopPlayback(); showToast('No default station to reset to', { type: 'info' }); return; }
-            // Stations to drop: everything except the default/fallback station
+            // Stations to drop: everything except the default station (the fallback included — it is an
+            // ordinary station; only first start is guaranteed to hold it).
             const removed = list.filter(function (s) { return s.id !== st.id; });
-            if (removed.length > 0 && !window.confirm('Keep only "' + st.name + '" and remove the other ' + removed.length + ' station(s)?\nYou can UNDO from the toast.')) return;
+            // Pristine first-start shape: the saved playlists window is cleared as well.
+            const prevPlaylists = getSavedPlaylists();
+            const prevSyncTime = getSyncTime();
+            if (removed.length > 0 || prevPlaylists.length > 0) {
+                const msg = 'Keep only "' + st.name + '"' + (removed.length > 0 ? ' and remove the other ' + removed.length + ' station(s)' : '') +
+                            '?\nThe saved playlists list is also cleared (' + prevPlaylists.length + ' playlist(s)).\nYou can UNDO from the toast.';
+                if (!window.confirm(msg)) return;
+            }
             if (removed.length > 0) {
                 // Soft-remove (persist to orp_hidden) so the batch can be restored
                 const hidden = getHidden();
                 removed.forEach(function (r) { if (!hidden.some(function (h) { return h.id === r.id; })) hidden.push(r); });
                 saveHidden(hidden);
             }
-            // Keep ONLY the default/fallback station and make it the canonical default
+            // Keep ONLY the default station, make it the canonical default, and empty the saved playlists
             saveStations([st]);
             setDefaultId(st.id);
+            saveSavedPlaylists([]);
+            if (prevSyncTime) lsDel('orp_sync_time');     // the "Last sync" line leaves with the cleared list
             selectStation(st, { autoplay: true });   // selects, autoplays, and re-renders the (now single) list
-            if (removed.length > 0) {
-                showToast('Reset to "' + st.name + '" - removed ' + removed.length + ' station(s)', {
+            const parts = [];
+            if (removed.length > 0) parts.push('removed ' + removed.length + ' station(s)');
+            if (prevPlaylists.length > 0) parts.push('cleared ' + prevPlaylists.length + ' playlist(s)');
+            if (parts.length > 0) {
+                showToast('Reset to "' + st.name + '" - ' + parts.join(', '), {
                     type: 'success',
                     action: 'UNDO',
                     onAction: function () {
@@ -907,8 +928,10 @@
                         removed.forEach(function (r) { if (!cur.some(function (s) { return s.id === r.id; })) cur.push(r); });
                         saveStations(cur);
                         saveHidden(getHidden().filter(function (h) { return !removed.some(function (r) { return r.id === h.id; }); }));
+                        saveSavedPlaylists(prevPlaylists);            // restore the cleared saved-playlists window
+                        if (prevSyncTime) saveSyncTime(prevSyncTime); // ...and its last-sync timestamp
                         renderStationList();
-                        showToast('Restored ' + removed.length + ' station(s)', { type: 'success' });
+                        showToast('Restored ' + removed.length + ' station(s) and ' + prevPlaylists.length + ' playlist(s)', { type: 'success' });
                     }
                 });
             } else {
@@ -916,7 +939,7 @@
             }
         }
 
-        // ---- YouTube playlist import (GSI OAuth2 token, youtube.readonly) ----
+        // ---- Saved Playlists window + YouTube sync (GSI OAuth2 token, youtube.readonly) ----
         // NOTE: google.accounts.id.initialize()/getToken() is the WRONG API for scoped tokens —
         // google.accounts.id.getToken does not exist (-> "getToken is not a function"). The
         // correct GSI flow is the OAuth2 token client: google.accounts.oauth2.initTokenClient(...)
@@ -933,38 +956,47 @@
             console.log('[Sync] GSI client injected');
             return false;
         }
-        function startSync(retries) {
-            const statusEl = document.getElementById('pl-status');
-            const picker = document.getElementById('pl-picker');
-            if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.indexOf('YOUR_') !== -1) { statusEl.textContent = 'No Google Client ID configured — paste the description instead.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-amber-400'; picker.innerHTML = ''; console.log('[Sync] no client_id — use paste import'); return; }
+        // SYNC FROM YOUTUBE (manual only — opening the window never triggers OAuth). GSI-not-loaded →
+        // retry loop, then a "refresh the page" error; the paste path needs no Google at all.
+        function syncFromYouTube(retries) {
+            if (!GOOGLE_CLIENT_ID || GOOGLE_CLIENT_ID.indexOf('YOUR_') !== -1) { setSyncStatus('No Google Client ID configured — paste the description instead.', 'error'); console.log('[Sync] no client_id — use paste import'); return; }
             if (!initGsi()) {
                 retries = retries || 0;
-                if (retries >= 20) { statusEl.textContent = 'Google sign-in is still loading — refresh the page and try again.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
-                statusEl.textContent = 'Google sign-in is loading…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
-                setTimeout(function () { startSync(retries + 1); }, 500);
+                if (retries >= 20) { setSyncStatus('Google sign-in is still loading — refresh the page and try again.', 'error'); return; }
+                setSyncStatus('Google sign-in is loading…', '');
+                setTimeout(function () { syncFromYouTube(retries + 1); }, 500);
                 return;
             }
-            statusEl.textContent = 'Waiting for Google sign-in…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
-            picker.innerHTML = '<div class="text-center text-[11px] text-gray-500 py-4">Signing in…</div>';
+            setSyncStatus('Waiting for Google sign-in…', '');
             let settled = false;
             const tokenClient = window.google.accounts.oauth2.initTokenClient({
                 client_id: GOOGLE_CLIENT_ID,
                 scope: GOOGLE_API_SCOPE,
                 callback: function (resp) {
-                    if (resp.error) { console.log('[Sync] sign-in failed:', resp.error); if (!settled) { settled = true; statusEl.textContent = 'Sign-in failed: ' + ((resp.error && (resp.error.description || resp.error.message)) || resp.error); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; } return; }
-                    if (!resp.access_token) { if (!settled) { settled = true; statusEl.textContent = 'Sign-in failed: no access token returned'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; } return; }
+                    if (resp.error) { console.log('[Sync] sign-in failed:', resp.error); if (!settled) { settled = true; setSyncStatus('Sign-in failed: ' + ((resp.error && (resp.error.description || resp.error.message)) || resp.error), 'error'); } return; }
+                    if (!resp.access_token) { if (!settled) { settled = true; setSyncStatus('Sign-in failed: no access token returned', 'error'); } return; }
                     if (settled) return; settled = true;
-                    fetchPlaylistsWithToken(resp.access_token);
+                    fetchPlaylistsFromYouTube(resp.access_token);
                 }
             });
             tokenClient.requestAccessToken();
         }
 
-        async function fetchPlaylistsWithToken(accessToken) {
-            const statusEl = document.getElementById('pl-status');
-            const picker = document.getElementById('pl-picker');
-            statusEl.textContent = 'Fetching your playlists…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
-            picker.innerHTML = '<div class="text-center text-[11px] text-gray-500 py-4">Loading…</div>';
+        // Status line of the Saved Playlists window (kind: '' gray info, 'ok' cyan, 'error' red).
+        function setSyncStatus(msg, kind) {
+            const el = document.getElementById('pl-status');
+            if (!el) return;
+            el.textContent = msg;
+            el.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] truncate ' + (kind === 'ok' ? 'text-cyan-400' : (kind === 'error' ? 'text-red-400' : 'text-gray-500'));
+        }
+        // What the status line shows when the window opens: the timestamp of the last successful sync.
+        function updateSyncStatus() {
+            const t = getSyncTime();
+            setSyncStatus(t ? 'Last sync: ' + new Date(t).toLocaleString() : '', '');
+        }
+
+        async function fetchPlaylistsFromYouTube(accessToken) {
+            setSyncStatus('Syncing playlists from your account…', '');
             try {
                 const auth = 'Bearer ' + accessToken;
                 const all = [];
@@ -973,34 +1005,69 @@
                     let url = 'https://www.googleapis.com/youtube/v3/playlists?part=snippet&mine=true&maxResults=50';
                     if (pageToken) url += '&pageToken=' + encodeURIComponent(pageToken);
                     const res = await fetch(url, { headers: { 'Authorization': auth } });
-                    if (res.status === 401 || res.status === 403) { statusEl.textContent = 'YouTube auth failed (HTTP ' + res.status + ') — check scopes / paste the description instead.'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
+                    if (res.status === 401 || res.status === 403) { setSyncStatus('YouTube auth failed (HTTP ' + res.status + ') — check scopes / paste the description instead.', 'error'); return; }
                     const data = await res.json();
-                    if (data.error) { statusEl.textContent = 'YouTube API error: ' + data.error.message; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; picker.innerHTML = ''; return; }
-                    // Normalize API item -> {id,title,description} (YouTube nests them under .snippet)
+                    if (data.error) { setSyncStatus('YouTube API error: ' + data.error.message, 'error'); return; }
+                    // Normalize API item -> {id,title,description}; keep the description so tapping an
+                    // entry later needs no network at all.
                     (data.items || []).forEach(function (it) { const sn = it.snippet || {}; all.push({ id: it.id, title: sn.title || '', description: sn.description || '' }); });
                     pageToken = data.nextPageToken || null;
                 } while (pageToken);
                 const matches = all.filter(function (p) { return p.title.trim().indexOf(PLAYLIST_PREFIX) === 0; });
-                if (!playlistCache.length) playlistCache = matches; else { matches.forEach(function (p) { const i = playlistCache.findIndex(function (x) { return x.id === p.id; }); if (i >= 0) playlistCache[i] = p; else playlistCache.push(p); }); }
-                renderPlaylists();
-                statusEl.textContent = playlistCache.length + ' playlist(s) match "' + PLAYLIST_PREFIX + '" (of ' + all.length + ' total)';
-                statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-gray-500';
-                const ls = document.getElementById('last-sync'); const syncT = Date.now(); saveSyncTime(syncT); if (ls) ls.textContent = new Date(syncT).toLocaleString(); // persist for next load
-                console.log('[Sync] playlists fetched:', playlistCache.length);
-            } catch (e) { statusEl.textContent = 'Error fetching playlists: ' + ((e && e.message) || e); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; console.log('[Sync] fetch failed:', (e && e.message) || e); }
+                // Merge matches into the saved store (orp_playlists): update existing entries by id
+                // (YouTube is the source of truth for synced titles/descriptions) and add missing ones.
+                // Entries deleted locally simply come back on the next sync (deletion is local-only).
+                const saved = getSavedPlaylists();
+                matches.forEach(function (m) {
+                    const i = saved.findIndex(function (x) { return x.id === m.id; });
+                    if (i >= 0) saved[i] = { id: m.id, title: m.title, description: m.description };
+                    else saved.push({ id: m.id, title: m.title, description: m.description });
+                });
+                saveSavedPlaylists(saved);
+                renderSavedPlaylists();
+                saveSyncTime(Date.now());
+                setSyncStatus('Synced: ' + matches.length + ' playlist(s) match "' + PLAYLIST_PREFIX + '" (of ' + all.length + ' total)', matches.length ? 'ok' : '');
+                console.log('[Sync] playlists synced:', matches.length, 'of', all.length, '- saved:', saved.length);
+            } catch (e) { setSyncStatus('Error fetching playlists: ' + ((e && e.message) || e), 'error'); console.log('[Sync] fetch failed:', (e && e.message) || e); }
         }
-        function renderPlaylists() {
+        // Saved Playlists window rows. Event-delegated on #pl-picker (bindEvents): row = import,
+        // trash = local delete; ids only ever come from row.dataset — never as markup (spec §9).
+        function renderSavedPlaylists() {
             const picker = document.getElementById('pl-picker');
+            const list = getSavedPlaylists();
             picker.innerHTML = '';
-            if (!playlistCache.length) { picker.innerHTML = '<div class="text-[11px] text-gray-500 text-center py-3">No matching playlists found.</div>'; return; }
-            playlistCache.forEach(function (p) {
-                const cleanTitle = (p.title || '').replace(PLAYLIST_PREFIX, '').trim() || p.title;
-                const item = document.createElement('div');
-                item.className = 'cursor-pointer p-2 rounded-lg text-xs text-gray-300 hover:bg-cyan-500/15 hover:text-cyan-400 border border-white/10 transition select-none';
-                item.innerHTML = '<svg class="w-4 h-4 inline-block mr-1 -mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" /></svg>' + escapeHtml(cleanTitle);
-                item.onclick = function () { importPlaylistById(p.id); };
-                picker.appendChild(item);
+            if (!list.length) { picker.innerHTML = '<div class="text-[11px] text-gray-500 text-center py-3">No saved playlists yet</div>'; return; }
+            list.forEach(function (p) {
+                const cleanTitle = (p.title || '').replace(PLAYLIST_PREFIX, '').trim() || (p.title || '');
+                const row = document.createElement('div');
+                row.className = 'cursor-pointer p-2 rounded-lg text-[11px] text-gray-300 hover:bg-cyan-500/15 hover:text-cyan-400 border border-white/10 transition select-none flex items-center justify-between gap-2';
+                row.dataset.id = p.id;
+                row.setAttribute('role', 'button');
+                row.tabIndex = 0;
+                row.setAttribute('aria-label', 'Add stations from "' + cleanTitle + '"');
+                const label = document.createElement('div');
+                label.className = 'flex items-center min-w-0 overflow-hidden';
+                label.innerHTML = '<svg class="w-4 h-4 inline-block mr-1.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" /></svg>' + escapeHtml(cleanTitle);
+                row.appendChild(label);
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.dataset.action = 'delete';
+                del.className = 'row-btn p-1 text-gray-600 hover:text-red-400 flex-shrink-0';
+                del.title = 'Delete from saved list';
+                del.setAttribute('aria-label', 'Delete "' + cleanTitle + '" from saved list');
+                del.innerHTML = '<svg width="15" height="15" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
+                row.appendChild(del);
+                picker.appendChild(row);
             });
+        }
+        // Local-only removal from the saved list: never touches YouTube, and the entry returns on the
+        // next sync. Stations already imported from the playlist are not affected.
+        function deleteSavedPlaylist(id) {
+            const list = getSavedPlaylists().filter(function (p) { return p.id !== id; });
+            saveSavedPlaylists(list);
+            renderSavedPlaylists();
+            console.log('[Sync] removed from saved playlists:', id);
+            showToast('Removed playlist from saved list', { type: 'info' });
         }
         // Parse the strict v:1 station-pack description (spec §7). Header must match exactly.
         function parsePlaylistDescription(desc) {
@@ -1023,33 +1090,29 @@
             if (!stations.length) return { valid: false, error: 'no station rows found' };
             return { valid: true, stations: stations };
         }
+        // Merge by id (spec §6.5): same id -> replace (import wins — keeps repeated imports
+        // duplicate-free), new id -> append. No fallback special-case: it is an ordinary station.
         function mergeStations(incoming, sourceTitle) {
             const list = getStations();
-            let added = 0, replaced = 0, skipped = 0;
+            let added = 0, replaced = 0;
             incoming.forEach(function (ns) {
-                // Guard: a received/imported pack must never replace the built-in fallback station (changing it stays a deliberate form edit).
-                if (ns.id === FALLBACK_STATION.id) { skipped++; console.log('[Sync] skipped import row that would replace the fallback station:', ns.id); return; }
                 const idx = list.findIndex(function (s) { return s.id === ns.id; });
                 if (idx >= 0) { list[idx] = ns; replaced++; } else { list.push(ns); added++; }
             });
             saveStations(list);
             renderStationList();
-            console.log('[Sync] merged from', sourceTitle, '- added:', added, 'replaced:', replaced, 'skipped:', skipped);
+            console.log('[Sync] merged from', sourceTitle, '- added:', added, 'replaced:', replaced);
         }
-        async function importPlaylistById(id) {
-            const statusEl = document.getElementById('pl-status');
-            const item = playlistCache.find(function (p) { return p.id === id; });
+        // Tap a saved-playlist entry: append its stations (parse §7 -> merge) with zero network.
+        function importPlaylistById(id) {
+            const item = getSavedPlaylists().find(function (p) { return p.id === id; });
             if (!item) return;
-            statusEl.textContent = 'Importing…'; statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-cyan-400';
-            try {
-                const parsed = parsePlaylistDescription(item.description);
-                if (!parsed.valid) { statusEl.textContent = 'Import failed: ' + (parsed.error || 'invalid format'); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; console.log('[Sync] import rejected:', parsed.error); return; }
-                mergeStations(parsed.stations, item.title);
-                statusEl.textContent = 'Imported ' + parsed.stations.length + ' station(s) from "' + item.title + '"';
-                statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-emerald-400';
-                closePlaylistsModal();
-                showToast('Imported ' + parsed.stations.length + ' station(s)', { type: 'success' });
-            } catch (e) { statusEl.textContent = 'Error: ' + (e.message || e); statusEl.className = 'text-[10px] font-mono mb-2 text-center min-h-[14px] text-red-400'; }
+            const parsed = parsePlaylistDescription(item.description);
+            if (!parsed.valid) { setSyncStatus('Import failed: ' + (parsed.error || 'invalid format'), 'error'); console.log('[Sync] import rejected:', parsed.error); return; }
+            mergeStations(parsed.stations, item.title);
+            setSyncStatus('Imported ' + parsed.stations.length + ' station(s) from "' + item.title + '"', 'ok');
+            closePlaylistsModal();
+            showToast('Imported ' + parsed.stations.length + ' station(s)', { type: 'success' });
         }
         function importPasted() {
             const text = document.getElementById('paste-desc').value;
@@ -1060,7 +1123,12 @@
             document.getElementById('paste-desc').value = '';
             showToast('Imported ' + parsed.stations.length + ' station(s)', { type: 'success' });
         }
-        function openPlaylistsModal() { document.getElementById('playlists-modal').classList.remove('hidden'); startSync(); }
+        // Opening the window never triggers OAuth: it just renders the saved store + the last-sync line.
+        function openPlaylistsModal() {
+            document.getElementById('playlists-modal').classList.remove('hidden');
+            renderSavedPlaylists();
+            updateSyncStatus();
+        }
         function closePlaylistsModal() { document.getElementById('playlists-modal').classList.add('hidden'); }
 
 
@@ -1103,6 +1171,28 @@
                     else selectStationById(row.dataset.id, { autoplay: true });
                 });
             }
+            // Delegated saved-playlist rows (Saved Playlists window): row = import, trash = local delete.
+            const plp = document.getElementById('pl-picker');
+            if (plp) {
+                const plRowAction = function (row, btn) {
+                    const id = row.dataset.id;
+                    if (!id) return;
+                    if (btn && btn.dataset.action === 'delete') deleteSavedPlaylist(id);
+                    else importPlaylistById(id);
+                };
+                plp.addEventListener('click', function (e) {
+                    const row = e.target.closest('[data-id]');
+                    if (!row) return;
+                    plRowAction(row, e.target.closest('[data-action]'));
+                });
+                plp.addEventListener('keydown', function (e) {
+                    if (e.key !== 'Enter' && e.key !== ' ') return;
+                    const row = e.target.closest('[data-id]');
+                    if (!row) return;
+                    e.preventDefault();   // also signals the page-level Space handler NOT to toggle play
+                    plRowAction(row, e.target.closest('[data-action]'));
+                });
+            }
             const plBtn = document.getElementById('playlists-btn');
             if (plBtn) plBtn.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlaylistsModal(); } });
             function anyModalOpen() {
@@ -1123,15 +1213,14 @@
         // ---- Bootstrap ----
         function init() {
             console.log('[Init] init()');
-            if (lsGet('orp_stations') === null) { saveStations([FALLBACK_STATION]); console.log('[Init] first run — seeded fallback station'); }
+            if (lsGet('orp_stations') === null) { saveStations([FALLBACK_STATION]); setDefaultId(FALLBACK_STATION.id); console.log('[Init] first run — seeded fallback station + pinned it as default'); }
             const vol = getVolume();
             applyVolume(vol);                              // sets audioEl.volume + slider position (0-1)
             if (iosVolumeLocked) lockIOSVolumeSlider();   // iOS: force back to max + disabled (the stored-value set above must not override)
             renderStationList();
             shuffleMinutes = getShuffleMode();
             updateShuffleBadge();
-            const savedSync = getSyncTime();               // orp_sync_time: restore the last playlists-fetch timestamp on load
-            if (savedSync) { const lsEl = document.getElementById('last-sync'); if (lsEl) lsEl.textContent = new Date(savedSync).toLocaleString(); }
+            // The Saved Playlists status line ("Last sync: …") is composed on modal open — nothing to restore here.
             bindEvents();
             initGsi();
             const list = getStations();
