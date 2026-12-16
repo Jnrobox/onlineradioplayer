@@ -351,6 +351,14 @@
             });
         }
 
+        // ---- Scroll: after boot, bring the active station row into view (page load / reload only) ----
+        function scrollActiveStationIntoView() {
+            const container = document.getElementById('station-container');
+            const row = container && container.querySelector('.station-item.active');
+            if (!row) return;
+            row.scrollIntoView({ behavior: 'smooth', block: 'center' }); // animates only the nearest scrollable ancestor (#station-container); page stays put
+        }
+
         function setDefaultStation(id) {
             const st = getStations().find(s => s.id === id);
             if (!st) return;
@@ -1228,7 +1236,7 @@
             const lastStation = lastId ? list.find(function (s) { return s.id === lastId; }) : null;
             const defStation = list.find(function (s) { return s.id === effectiveDefaultId(); });
             const bootStation = lastStation || defStation;
-            if (bootStation) { console.log('[Init] booting with:', bootStation.id, lastStation ? '(last station)' : '(default)'); selectStation(bootStation, { autoplay: true }); }
+            if (bootStation) { console.log('[Init] booting with:', bootStation.id, lastStation ? '(last station)' : '(default)'); selectStation(bootStation, { autoplay: true }); scrollActiveStationIntoView(); }
             console.log('[Init] ready.');
         }
         if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
