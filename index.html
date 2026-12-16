@@ -5,7 +5,7 @@
     <script>
         // For local debug use: python3 -m http.server 8000 (http://localhost:8000)
         const AppTitleStr = "Online Radio Player";
-        const AppVersionStr = "20261216_3";
+        const AppVersionStr = "20261216_4";
         const AppTitleVersionStr = AppTitleStr + " ver. " + AppVersionStr;
         console.log(AppTitleVersionStr);
         // On load, line 1 (app-label) + the tab show the versioned title, then settle to the plain app title after 10s.
@@ -356,6 +356,9 @@
         // and instant (not smooth) so async cover-image reflow cannot race the animation.
         // We compute the row's position RELATIVE TO THE CONTAINER via getBoundingClientRect (offsetTop
         // is relative to offsetParent, which may be the body, not the container — that was the bug).
+        // We apply the scroll both immediately AND on the next animation frame, so any competing
+        // layout/scroll that happens synchronously right after init (e.g. from selectStation's
+        // audioEl.load, renderNowPlayingDefault, or image reflow) cannot push the list off-target.
         function scrollActiveStationIntoView() {
             const container = document.getElementById('station-container');
             const row = container && container.querySelector('.station-item.active');
@@ -365,21 +368,25 @@
                 });
                 return;
             }
-            const cRect = container.getBoundingClientRect();
-            const rRect = row.getBoundingClientRect();
-            const rowTopInContainer = rRect.top - cRect.top;   // px from container's top to row's top
-            const rowBottomInContainer = rowTopInContainer + rRect.height;
-            const centerOffset = (rRect.height - cRect.height) / 2;
-            let target = rowTopInContainer - centerOffset;     // centers the row when it fits
-            if (target < 0) target = 0;
-            const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
-            if (target > maxScroll) target = maxScroll;        // clamp to the container's actual scrollable range
-            container.scrollTop = target;
-            console.log('[Init] scroll-to-active: row=' + (row.dataset.id || '?'),
-                'rowTopInContainer=' + Math.round(rowTopInContainer),
-                'containerH=' + Math.round(cRect.height),
-                'scrollHeight=' + container.scrollHeight,
-                'scrollTop set to ' + Math.round(target) + ' (clamped to max ' + Math.round(maxScroll) + ')');
+            function apply() {
+                const cRect = container.getBoundingClientRect();
+                const rRect = row.getBoundingClientRect();
+                // Row's position within the container's CONTENT (getBoundingClientRect is viewport-relative,
+                // so add back the container's current scrollTop — required for the rAF re-application pass).
+                const rowContentTop = (rRect.top - cRect.top) + container.scrollTop;
+                let target = rowContentTop - (cRect.height - rRect.height) / 2; // centers the row when it fits
+                if (target < 0) target = 0;
+                const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+                if (target > maxScroll) target = maxScroll;        // clamp to the container's actual scrollable range
+                container.scrollTop = target;
+                console.log('[Init] scroll-to-active: row=' + (row.dataset.id || '?'),
+                    'rowContentTop=' + Math.round(rowContentTop),
+                    'containerH=' + Math.round(cRect.height),
+                    'scrollHeight=' + container.scrollHeight,
+                    'scrollTop set to ' + Math.round(target) + ' (max ' + Math.round(maxScroll) + ')');
+            }
+            apply();                       // immediate
+            requestAnimationFrame(apply); // re-apply after any synchronous layout shift from selectStation / image reflow
         }
 
         function setDefaultStation(id) {
